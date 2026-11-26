@@ -18,6 +18,8 @@ import java.util.stream.Collectors;
 /** 섯다: 한 장 받고 1차 베팅, 두 번째 장 받고 2차 베팅. 방은 사람이 남아 있는 동안 판을 계속 돌린다. */
 public class SeotdaRoom extends Room {
     private static final long BET_MS = 20_000;
+    /** 패 지정 권한이 있는 사람이 패를 고르는 시간. 지나면 무작위 */
+    private static final long DEAL_MS = 25_000;
     private static final Map<String, String> LABEL = Map.of("die", "다이", "check", "체크", "call", "콜", "bbing", "삥",
             "ddadang", "따당", "quarter", "쿼터", "half", "하프");
 
@@ -118,14 +120,14 @@ public class SeotdaRoom extends Room {
             p.won = false;
             p.eff = 0;
         }
-        deck = Deck.shuffled(Deck.SEOTDA);
         reveal = false;
         turnP = null;
         say(carry != null ? "재경기! 판돈을 그대로 두고 다시 돌립니다" : "기본 판돈 " + fmt(ante) + "냥씩 걸고 패를 돌립니다");
         broadcastState();
+        Map<Player, List<Card>> plan = planDeal();
         pause(700);
         for (Player p : order()) {
-            p.cards.add(deck.remove(0));
+            p.cards.add(plan.get(p).get(0));
             broadcastState();
             pause(200);
         }
@@ -133,7 +135,7 @@ public class SeotdaRoom extends Room {
         betting(1);
         if (live().size() > 1) {
             for (Player p : live()) {
-                p.cards.add(deck.remove(0));
+                p.cards.add(plan.get(p).get(1));
                 broadcastState();
                 pause(200);
             }
@@ -141,6 +143,67 @@ public class SeotdaRoom extends Room {
             betting(2);
         }
         showdown();
+    }
+
+    /**
+     * 이번 판에 자리마다 줄 두 장을 정한다.
+     * 패 지정 권한이 있는 사람이 방에 있으면 그 사람에게 고르게 하고, 고르지 않은 칸은 남은 패에서 무작위로 채운다.
+     * DEAL_MS 안에 고르지 않으면 모두 무작위.
+     */
+    private Map<Player, List<Card>> planDeal() throws InterruptedException {
+        deck = Deck.shuffled(Deck.SEOTDA);
+        List<Player> seats = order();
+        Map<Player, List<Card>> plan = new LinkedHashMap<>();
+        seats.forEach(p -> plan.put(p, new ArrayList<>()));
+
+        Player chooser = null;
+        for (Player p : seats) {
+            if (!p.ai && !p.left && p.online() && host.canDeal(p.userId)) {
+                chooser = p;
+                break;
+            }
+        }
+        if (chooser != null) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("seats", seats.stream().map(p -> {
+                Map<String, Object> s = new LinkedHashMap<>();
+                s.put("seat", p.seat);
+                s.put("name", p.name);
+                s.put("avatar", p.avatar);
+                s.put("ai", p.ai);
+                return s;
+            }).toList());
+            d.put("cards", Deck.SEOTDA.stream().map(Card::id).toList());
+            JsonNode r = ask(chooser, "deal", d, DEAL_MS);
+            if (r != null && r.path("assign").isObject()) {
+                Set<Integer> valid = Deck.SEOTDA.stream().map(Card::id).collect(Collectors.toSet());
+                Set<Integer> used = new HashSet<>();
+                List<Map<String, Object>> logSeats = new ArrayList<>();
+                for (Player p : seats) {
+                    JsonNode arr = r.path("assign").path(String.valueOf(p.seat));
+                    List<Integer> picked = new ArrayList<>();
+                    if (arr.isArray()) {
+                        for (JsonNode x : arr) {
+                            int id = x.asInt(-1);
+                            if (picked.size() < 2 && valid.contains(id) && used.add(id)) picked.add(id);
+                        }
+                    }
+                    for (int id : picked) {
+                        Card c = Deck.CARDS.get(id);
+                        plan.get(p).add(c);
+                        deck.remove(c);
+                    }
+                    if (!picked.isEmpty()) logSeats.add(Map.of("name", p.name, "ai", p.ai, "cards", picked));
+                }
+                if (!logSeats.isEmpty()) host.logDeal(this, chooser, logSeats);
+            }
+        }
+        // 고르지 않은 칸은 남은 패에서 무작위로
+        for (Player p : seats) {
+            List<Card> cs = plan.get(p);
+            while (cs.size() < 2) cs.add(deck.remove(0));
+        }
+        return plan;
     }
 
     private List<String> legal(long cur, long callAmt, boolean canRaise) {

@@ -176,3 +176,15 @@ body.ad { min-height: 100%; }
   .ad-mini { grid-template-columns: 5em minmax(0, 1fr) auto; }
   .ad-mini span:nth-of-type(1) { display: none; }
 }
+
+/* 섯다 패 지정 */
+.ad-d-note { margin: 0 0 6px; font-size: 13px; opacity: .75; line-height: 1.5; }
+.ad-on { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: #f3dc95; color: #6b4b00; margin-left: 4px; }
+.ad-deals { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.ad-deal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.ad-deal header { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+.ad-deal header span, .ad-deal header small { color: var(--muted); }
+.ad-deal ul { list-style: none; margin: 0; padding: 0; }
+.ad-deal li { display: grid; grid-template-columns: minmax(0, 10em) minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.ad-deal li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-deal li small { color: var(--muted); }

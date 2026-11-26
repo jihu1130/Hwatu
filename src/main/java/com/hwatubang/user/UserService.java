@@ -173,6 +173,17 @@ public class UserService {
     }
 
     @Transactional
+    public User setDealer(Long id, boolean dealer) {
+        User u = repo.findById(id).orElseThrow(() -> bad("없는 사용자입니다."));
+        u.dealer = dealer;
+        return u;
+    }
+
+    public boolean canDeal(Long id) {
+        return id != null && repo.findById(id).map(u -> u.dealer && !u.banned).orElse(false);
+    }
+
+    @Transactional
     public User setAdmin(Long id, boolean admin) {
         User u = repo.findById(id).orElseThrow(() -> bad("없는 사용자입니다."));
         if (u.guest && admin) throw bad("손님 계정은 관리자로 만들 수 없습니다.");

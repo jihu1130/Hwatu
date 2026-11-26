@@ -69,7 +69,8 @@ public class AdminController {
     @GetMapping("/rooms")
     public Map<String, Object> rooms(HttpSession session) {
         admin(session);
-        return Map.of("rooms", match.roomsInfo(), "queues", match.queuesInfo(), "now", System.currentTimeMillis());
+        return Map.of("rooms", match.roomsInfo(), "queues", match.queuesInfo(), "deals", match.dealLog(),
+                "now", System.currentTimeMillis());
     }
 
     /* ── 사용자 ── */
@@ -142,6 +143,12 @@ public class AdminController {
         return row(u);
     }
 
+    @PutMapping("/users/{id}/dealer")
+    public Map<String, Object> dealer(@PathVariable Long id, @RequestBody FlagReq r, HttpSession session) {
+        admin(session);
+        return row(users.setDealer(id, Boolean.TRUE.equals(r.value())));
+    }
+
     @PutMapping("/users/{id}/admin")
     public Map<String, Object> makeAdmin(@PathVariable Long id, @RequestBody FlagReq r, HttpSession session) {
         User me = admin(session);
@@ -162,6 +169,7 @@ public class AdminController {
     private Map<String, Object> row(User u) {
         Map<String, Object> m = AuthController.dto(u);
         m.put("banned", u.banned);
+        m.put("dealer", u.dealer);
         m.put("online", sockets.isOnline(u.id));
         m.put("busy", match.isBusy(u.id));
         m.put("createdAt", u.createdAt == null ? null : u.createdAt.toString());

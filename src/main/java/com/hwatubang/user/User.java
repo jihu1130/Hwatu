@@ -36,6 +36,10 @@ public class User {
     @Column(nullable = false, columnDefinition = "boolean default false not null")
     public boolean admin;
 
+    /** 섯다 패 지정 권한: 이 사람이 있는 섯다 방에서는 판마다 이 사람이 각 자리의 패를 정할 수 있다 */
+    @Column(nullable = false, columnDefinition = "boolean default false not null")
+    public boolean dealer;
+
     /** 정지된 계정: 로그인과 접속이 막힌다 */
     @Column(nullable = false, columnDefinition = "boolean default false not null")
     public boolean banned;

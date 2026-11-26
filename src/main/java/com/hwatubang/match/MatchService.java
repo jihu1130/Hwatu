@@ -278,4 +278,37 @@ public class MatchService implements RoomHost {
         roomByUser.entrySet().removeIf(e -> e.getValue() == room);
         log.info("room {} closed", room.id);
     }
+
+    /* ---------- 섯다 패 지정 ---------- */
+
+    /** 최근 패 지정 기록 (서버 메모리에만, 최근 100건). 관리자 페이지에서만 보인다 */
+    private final java.util.Deque<Map<String, Object>> dealLog = new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    @Override
+    public boolean canDeal(Long userId) {
+        try {
+            return users.canDeal(userId);
+        } catch (Exception e) {
+            log.warn("canDeal check failed for {}", userId, e);
+            return false;
+        }
+    }
+
+    @Override
+    public void logDeal(Room room, Player dealer, List<Map<String, Object>> seats) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("at", System.currentTimeMillis());
+        m.put("room", room.id);
+        m.put("stake", room.stake);
+        m.put("dealer", dealer.name);
+        m.put("dealerId", dealer.userId);
+        m.put("seats", seats);
+        dealLog.addFirst(m);
+        while (dealLog.size() > 100) dealLog.pollLast();
+        log.info("seotda deal chosen by user {} in room {}", dealer.userId, room.id);
+    }
+
+    public List<Map<String, Object>> dealLog() {
+        return List.copyOf(dealLog);
+    }
 }

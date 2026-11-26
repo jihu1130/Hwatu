@@ -209,6 +209,13 @@ const Ad = {
             ${!self && !x.guest ? '<button class="btn-ghost small" data-a="pw">비밀번호 초기화</button>' : ''}
           </div>
         </div>
+        <div class="ad-d-group">
+          <h4>섯다 패 지정 권한 ${x.dealer ? '<span class="ad-on">켜짐</span>' : ''}</h4>
+          <p class="ad-d-note">켜면 이 사람이 있는 섯다 방에서 판마다 각 자리의 패를 직접 고를 수 있습니다. 다른 사람에게는 보이지 않고, ${25}초 안에 고르지 않으면 무작위로 나갑니다.</p>
+          <div class="ad-d-row">
+            <button class="btn-ghost small" data-a="dealer">${x.dealer ? '권한 빼기' : '권한 주기'}</button>
+          </div>
+        </div>
         ${self ? '' : `
         <div class="ad-d-group danger">
           <h4>권한</h4>
@@ -287,6 +294,14 @@ const Ad = {
         UI.toast(on ? '계정을 정지했습니다' : '정지를 풀었습니다');
         return nx;
       }
+      if (a === 'dealer') {
+        const on = !x.dealer;
+        if (!await confirmBox(on ? `${name} 님에게 섯다 패 지정 권한을 줄까요?` : `${name} 님의 섯다 패 지정 권한을 뺄까요?`,
+          on ? '다음 판부터 이 사람이 있는 섯다 방에서 판마다 패를 고르는 창이 이 사람에게만 뜹니다.' : '다음 판부터는 패가 무작위로 나갑니다.')) return null;
+        const nx = await API.put(`/api/admin/users/${x.id}/dealer`, { value: on });
+        UI.toast(on ? '패 지정 권한을 줬습니다' : '패 지정 권한을 뺐습니다');
+        return nx;
+      }
       if (a === 'admin') {
         const on = !x.admin;
         if (!await confirmBox(on ? `${name} 님을 관리자로 지정할까요?` : `${name} 님의 관리자 권한을 뺄까요?`,
@@ -330,7 +345,25 @@ const Ad = {
           ${room.msg ? `<p class="ad-room-msg">${esc(room.msg)}</p>` : ''}`;
         box.append(d);
       });
+      this.drawDeals(r);
     } catch (e) { this.fail(e); }
+  },
+
+  /** 섯다 패 지정 기록 (서버 메모리의 최근 100건) */
+  drawDeals(r) {
+    const box = $('#ad-deals');
+    if (!box) return;
+    box.innerHTML = r.deals.length ? '' : '<p class="ad-empty">패를 지정한 판이 없습니다</p>';
+    r.deals.forEach(dl => {
+      const d = document.createElement('div');
+      d.className = 'ad-deal';
+      d.innerHTML = `<header><b>${esc(dl.dealer)}</b><span>${fmt(dl.stake)}냥 · 방 ${esc(dl.room)}</span><small>${new Date(dl.at).toLocaleString('ko-KR')}</small></header>
+        <ul>${dl.seats.map(s => `<li><span class="nm">${esc(s.name)}${s.ai ? ' <small>AI</small>' : ''}</span><span class="cs"></span></li>`).join('')}</ul>`;
+      d.querySelectorAll('.cs').forEach((el, i) => {
+        el.textContent = dl.seats[i].cards.map(id => cardLabel(id)).join(' + ');
+      });
+      box.append(d);
+    });
   },
 
   /* ───────── 공지 ───────── */
@@ -354,9 +387,21 @@ const Ad = {
 };
 
 /* ───────── 도우미 ───────── */
+/** 카드 번호 → "3월 광" 같은 이름 (cards.js 를 불러오지 않는 페이지라 여기서 직접) */
+function cardLabel(id) {
+  const m = Math.floor(id / 4) + 1, k = id % 4;
+  const kinds = {
+    1: ['광', '띠', '피', '피'], 2: ['열끗', '띠', '피', '피'], 3: ['광', '띠', '피', '피'], 4: ['열끗', '띠', '피', '피'],
+    5: ['열끗', '띠', '피', '피'], 6: ['열끗', '띠', '피', '피'], 7: ['열끗', '띠', '피', '피'], 8: ['광', '열끗', '피', '피'],
+    9: ['열끗', '띠', '피', '피'], 10: ['열끗', '띠', '피', '피'],
+  };
+  return `${m}월 ${(kinds[m] || [])[k] || ''}`.trim();
+}
+
 function tagsOf(x) {
   return [
     x.admin ? '<span class="tag t-admin">관리자</span>' : '',
+    x.dealer ? '<span class="tag t-admin">패 지정</span>' : '',
     x.guest ? '<span class="tag">손님</span>' : '',
     x.banned ? '<span class="tag t-ban">정지</span>' : '',
     x.busy ? '<span class="tag t-on">게임 중</span>' : x.online ? '<span class="tag t-on">접속</span>' : '',
