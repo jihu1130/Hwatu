@@ -1,0 +1,20 @@
+# 서버(/opt/hwatu/docker-compose.prod.yml)에서 쓰는 파일.
+# 배포할 때마다 GitHub Actions가 이 파일을 커밋 그대로 서버에 내려받아 덮어쓴다.
+services:
+  app:
+    image: 938436186735.dkr.ecr.ap-northeast-2.amazonaws.com/hwatu:latest
+    container_name: hwatu-app
+    restart: unless-stopped
+    network_mode: host              # nginx가 127.0.0.1:8080 으로 바로 본다
+    environment:
+      SERVER_ADDRESS: 127.0.0.1     # 외부에서 8080으로 직접 못 들어오게
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:+UseSerialGC"
+      TZ: Asia/Seoul
+    volumes:
+      - /opt/hwatu/data:/app/data   # H2 DB 파일, 관리자 비밀번호 파일
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

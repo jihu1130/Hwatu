@@ -1,0 +1,19 @@
+# 빌드 결과
+build/
+.gradle/
+out/
+
+# 로컬 DB와 관리자 비밀번호 파일 (절대 올리지 않음)
+data/
+*.mv.db
+*.trace.db
+
+# IDE / 도구
+.idea/
+*.iml
+.vscode/
+.claude/settings.local.json
+
+# 비밀 값
+.env
+*.pem

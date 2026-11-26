@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "hwatubang",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "& .\\gradlew.bat bootRun --no-daemon --console=plain"],
+      "port": 8080
+    }
+  ]
+}

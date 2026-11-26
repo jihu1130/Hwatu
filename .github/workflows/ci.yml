@@ -1,0 +1,112 @@
+name: CI / CD
+
+# main 에 push → 테스트 → Docker 이미지를 ECR에 올리고 → SSM으로 EC2에서 새 이미지로 교체
+# 다른 브랜치 push 와 PR 은 테스트만 한다.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  INSTANCE_ID: i-080a534807866ac34
+  ECR_REGISTRY: 938436186735.dkr.ecr.ap-northeast-2.amazonaws.com
+  ECR_REPO: 938436186735.dkr.ecr.ap-northeast-2.amazonaws.com/hwatu
+  DEPLOY_ROLE: arn:aws:iam::938436186735:role/hwatu-github-actions-deploy
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build
+        run: chmod +x gradlew && ./gradlew build --no-daemon
+      - name: Test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: build/reports/tests/test
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # OIDC로 임시 AWS 권한 받기 (액세스 키 저장 안 함)
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check instance is running
+        id: instance
+        run: |
+          read STATE IP <<< "$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].[State.Name,PublicIpAddress]' --output text)"
+          echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          echo "ip=$IP" >> "$GITHUB_OUTPUT"
+          if [ "$STATE" != running ]; then
+            echo "::notice::서버가 꺼져 있어($STATE) 배포를 건너뜁니다. 켠 뒤 Actions에서 'Run workflow'로 다시 배포하세요."
+          fi
+
+      - name: Build and push image
+        if: steps.instance.outputs.state == 'running'
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          docker build -t "$ECR_REPO:${{ github.sha }}" -t "$ECR_REPO:latest" .
+          docker push "$ECR_REPO:${{ github.sha }}"
+          docker push "$ECR_REPO:latest"
+
+      - name: Deploy via SSM
+        if: steps.instance.outputs.state == 'running'
+        run: |
+          RAW="https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/deploy/docker-compose.prod.yml"
+          CMDS=$(jq -nc --arg reg "$ECR_REGISTRY" --arg raw "$RAW" '[
+            "set -e",
+            "aws ecr get-login-password --region ap-northeast-2 | docker login --username AWS --password-stdin \($reg)",
+            "curl -fsSL \($raw) -o /opt/hwatu/docker-compose.prod.yml",
+            "docker image prune -f",
+            "docker-compose -f /opt/hwatu/docker-compose.prod.yml pull",
+            "docker-compose -f /opt/hwatu/docker-compose.prod.yml up -d",
+            "docker ps --filter name=hwatu-app --format \"{{.Image}} {{.Status}}\""
+          ]')
+          ID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "deploy ${{ github.sha }}" \
+            --parameters "{\"commands\":$CMDS}" --query Command.CommandId --output text)
+          for i in $(seq 1 36); do
+            S=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            [ "$S" != InProgress ] && [ "$S" != Pending ] && [ "$S" != Delayed ] && break
+            sleep 5
+          done
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent,StandardErrorContent]' --output text || true
+          [ "$S" = Success ] || { echo "배포 실패: $S"; exit 1; }
+
+      - name: Health check
+        if: steps.instance.outputs.state == 'running'
+        run: |
+          URL="http://${{ steps.instance.outputs.ip }}/actuator/health"
+          for i in $(seq 1 24); do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL" || true)
+            echo "try $i: $CODE"
+            [ "$CODE" = 200 ] && { echo "배포 완료: http://${{ steps.instance.outputs.ip }}/"; exit 0; }
+            sleep 5
+          done
+          exit 1

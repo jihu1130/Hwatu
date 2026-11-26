@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>화투방</title>
+<meta name="description" content="온라인으로 즐기는 맞고, 3인 고스톱, 섯다">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<section id="auth" class="auth" hidden>
+  <div class="auth-box">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">花</span>
+      <div><h1>화투방</h1><p>맞고 · 고스톱 · 섯다</p></div>
+    </div>
+    <div class="seg auth-tabs" role="tablist">
+      <button data-v="login" class="on" aria-pressed="true">로그인</button>
+      <button data-v="signup" aria-pressed="false">회원가입</button>
+    </div>
+    <form id="auth-form" novalidate>
+      <label for="f-user">아이디</label>
+      <input id="f-user" autocomplete="username" maxlength="20" placeholder="영문, 숫자, _ (3~20자)" required>
+      <label for="f-pass">비밀번호</label>
+      <input id="f-pass" type="password" autocomplete="current-password" maxlength="64" placeholder="4자 이상" required>
+      <div class="signup-only" hidden>
+        <label for="f-nick">닉네임</label>
+        <input id="f-nick" maxlength="10" placeholder="게임에서 보일 이름 (1~10자)">
+      </div>
+      <p class="auth-err" id="auth-err" role="alert"></p>
+      <button class="btn-primary" type="submit" id="auth-submit">로그인</button>
+    </form>
+    <div class="auth-or"><span>또는</span></div>
+    <button class="btn-ghost" id="guest">손님으로 바로 시작</button>
+    <p class="auth-note">손님 계정은 이 브라우저에서만 이어서 쓸 수 있습니다.</p>
+  </div>
+</section>
+
+<section id="lobby" class="lobby" hidden>
+  <header class="lb-head">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">花</span>
+      <div><h1>화투방</h1><p>맞고 · 고스톱 · 섯다</p></div>
+    </div>
+    <div class="profile">
+      <span class="av" id="my-av" aria-hidden="true">😎</span>
+      <label class="sr" for="nick">닉네임</label>
+      <input id="nick" maxlength="10" autocomplete="off">
+      <span class="money"><span id="money">0</span>냥</span>
+      <button id="refill" class="btn-ghost small">무료 충전</button>
+      <button id="admin-open" class="btn-ghost small admin-btn" hidden>관리자</button>
+      <button id="pw-open" class="btn-ghost small" hidden>비밀번호 변경</button>
+      <button id="logout" class="btn-ghost small">로그아웃</button>
+    </div>
+  </header>
+
+  <div class="lb-status">
+    <span class="dot" id="net-dot"></span><span id="net-text">연결 중…</span>
+    <span class="sep">·</span><span id="online-text"></span>
+  </div>
+
+  <div class="lb-bar">
+    <div class="stake-row">
+      <span class="lbl">판돈 (점당 · 섯다 기본)</span>
+      <div class="seg" id="stake" role="group" aria-label="판돈">
+        <button data-v="100" aria-pressed="false">100</button>
+        <button data-v="1000" class="on" aria-pressed="true">1,000</button>
+        <button data-v="5000" aria-pressed="false">5,000</button>
+        <button data-v="10000" aria-pressed="false">10,000</button>
+      </div>
+    </div>
+    <div class="lb-tools">
+      <button id="rules" class="btn-ghost">게임 규칙 · 족보</button>
+    </div>
+  </div>
+
+  <div class="games">
+    <article class="game-card">
+      <div class="gc-art" id="art-matgo"></div>
+      <div class="gc-text">
+        <span class="sub">2인 · 7점 스톱</span>
+        <h2>맞고</h2>
+        <ul>
+          <li>다른 사람 또는 AI와 1:1 대결</li>
+          <li>뻑 · 쪽 · 따닥 · 쓸 · 흔들기 · 폭탄</li>
+          <li>피박 · 광박 · 멍박 · 고박</li>
+        </ul>
+      </div>
+      <div class="gc-foot">
+        <button class="btn-primary" data-start="matgo" id="start-matgo">매칭 시작</button>
+        <span class="rec" id="rec-matgo"></span>
+      </div>
+    </article>
+
+    <article class="game-card">
+      <div class="gc-art" id="art-gostop"></div>
+      <div class="gc-text">
+        <span class="sub">3인 · 3점 스톱</span>
+        <h2>고스톱</h2>
+        <ul>
+          <li>셋이서, 모자란 자리는 AI가</li>
+          <li>7장씩 받고 바닥 6장</li>
+          <li>고박이면 혼자 다 물어냅니다</li>
+        </ul>
+      </div>
+      <div class="gc-foot">
+        <button class="btn-primary" data-start="gostop" id="start-gostop">매칭 시작</button>
+        <span class="rec" id="rec-gostop"></span>
+      </div>
+    </article>
+
+    <article class="game-card">
+      <div class="gc-art" id="art-seotda"></div>
+      <div class="gc-text">
+        <span class="sub">2~5인 · 두 장 섯다</span>
+        <h2>섯다</h2>
+        <ul>
+          <li>38광땡부터 망통까지 족보 대결</li>
+          <li>땡잡이 · 암행어사 · 구사 재경기</li>
+          <li>삥 · 쿼터 · 하프 · 따당 베팅</li>
+        </ul>
+      </div>
+      <div class="gc-foot">
+        <div class="stake-row">
+          <span class="lbl">인원</span>
+          <div class="seg" id="sd-count" role="group" aria-label="섯다 인원">
+            <button data-v="2" aria-pressed="false">2</button>
+            <button data-v="3" aria-pressed="false">3</button>
+            <button data-v="4" class="on" aria-pressed="true">4</button>
+            <button data-v="5" aria-pressed="false">5</button>
+          </div>
+        </div>
+        <button class="btn-primary" data-start="seotda" id="start-seotda">매칭 시작</button>
+        <span class="rec" id="rec-seotda"></span>
+      </div>
+    </article>
+  </div>
+
+  <section class="ranking">
+    <h2>머니 순위</h2>
+    <ol id="ranking"></ol>
+  </section>
+
+  <p class="lb-foot">실제 돈이 오가지 않는 무료 게임입니다. 같은 판돈·인원을 고른 사람끼리 매칭되고, 빈자리는 AI가 채웁니다.<br>
+    화투 그림: Spenĉjo, <a href="https://commons.wikimedia.org/wiki/Category:SVG_Hwatu" target="_blank" rel="noopener">Wikimedia Commons</a>,
+    <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a></p>
+</section>
+
+<section id="game" hidden></section>
+
+<script src="js/common.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/view-gostop.js"></script>
+<script src="js/view-seotda.js"></script>
+<script src="js/account.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

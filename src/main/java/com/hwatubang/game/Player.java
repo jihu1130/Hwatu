@@ -1,0 +1,88 @@
+package com.hwatubang.game;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.hwatubang.user.User;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+
+/** 자리 하나. 사람(userId 있음) 또는 AI. */
+public class Player {
+    public final Long userId;
+    public final String name;
+    public final String avatar;
+    public final String level;
+    public final boolean ai;
+    public final int winRate;
+
+    public long money;
+    /** DB에 마지막으로 반영한 머니 */
+    public long savedMoney;
+    public int seat;
+
+    public volatile Conn conn;
+    public volatile boolean left;
+    public volatile long goneSince;
+    public final BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
+
+    // 고스톱
+    public List<Card> hand = new ArrayList<>();
+    public List<Card> captured = new ArrayList<>();
+    public int goCount, lastGo, shakes, bombs, ppeok;
+    public Set<Integer> shook = new HashSet<>();
+
+    // 섯다
+    public List<Card> cards = new ArrayList<>();
+    public boolean folded, sitout, allin, won;
+    public String lastAct = "";
+    public SeotdaHand ev;
+    public double eff;
+
+    public Player(Long userId, String name, String avatar, String level, boolean ai, int winRate, long money) {
+        this.userId = userId;
+        this.name = name;
+        this.avatar = avatar;
+        this.level = level;
+        this.ai = ai;
+        this.winRate = winRate;
+        this.money = money;
+        this.savedMoney = money;
+    }
+
+    public static Player human(User u, Conn c) {
+        Player p = new Player(u.id, u.nickname, u.avatar, null, false, 0, u.money);
+        p.conn = c;
+        return p;
+    }
+
+    public boolean online() {
+        Conn c = conn;
+        return !ai && !left && c != null && c.isOpen();
+    }
+
+    public void resetGoStop() {
+        hand = new ArrayList<>();
+        captured = new ArrayList<>();
+        goCount = lastGo = shakes = bombs = ppeok = 0;
+        shook = new HashSet<>();
+    }
+
+    public Map<String, Object> brief() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", name);
+        m.put("avatar", avatar);
+        m.put("ai", ai);
+        m.put("level", level);
+        m.put("money", money);
+        m.put("winRate", winRate);
+        m.put("online", ai || online());
+        m.put("left", left);
+        return m;
+    }
+}

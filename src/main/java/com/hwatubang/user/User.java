@@ -1,0 +1,43 @@
+package com.hwatubang.user;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+@Entity
+@Table(name = "users")
+public class User {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    public Long id;
+
+    @Column(nullable = false, unique = true, length = 40)
+    public String username;
+
+    @Column(nullable = false)
+    public String passwordHash;
+
+    @Column(nullable = false, length = 20)
+    public String nickname;
+
+    @Column(nullable = false, length = 8)
+    public String avatar;
+
+    public long money;
+    public boolean guest;
+    public int matgoW, matgoL, gostopW, gostopL, seotdaW, seotdaL;
+
+    /** 관리자: 관리 화면과 /api/admin 을 쓸 수 있다. 순위에는 나오지 않는다 */
+    @Column(nullable = false, columnDefinition = "boolean default false not null")
+    public boolean admin;
+
+    /** 정지된 계정: 로그인과 접속이 막힌다 */
+    @Column(nullable = false, columnDefinition = "boolean default false not null")
+    public boolean banned;
+    public Instant createdAt;
+}

@@ -1,0 +1,10 @@
+build
+.gradle
+data
+.idea
+.claude
+.git
+.github
+deploy
+docs
+*.md
