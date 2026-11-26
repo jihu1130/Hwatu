@@ -66,8 +66,16 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
 
 ## 관리자 계정
 
-- 첫 배포 때 서버에서 `admin` 계정이 만들어지고, 임의 비밀번호가 `/opt/hwatu/data/admin-password.txt`에 적힙니다.
-- 로그인한 뒤 로비의 **비밀번호 변경**으로 바꾸고, 그 파일은 지우세요 (`sudo rm /opt/hwatu/data/admin-password.txt`).
+- 아이디 `admin`. 비밀번호는 서버에만 있는 `/opt/hwatu/.env`(root, 600)의 `HWATU_ADMIN_PASSWORD` 값입니다.
+  저장소는 공개라서 비밀번호를 저장소에 넣지 않습니다.
+- 서버(컨테이너)가 켜질 때마다 admin 비밀번호를 이 값으로 다시 맞춥니다.
+  그래서 화면의 **비밀번호 변경**으로 바꿔도 다음 배포·재시작 때 `.env` 값으로 돌아갑니다.
+  **비밀번호를 바꾸려면 `.env`를 고치고 컨테이너를 다시 만드세요:**
+  ```bash
+  sudo vi /opt/hwatu/.env          # HWATU_ADMIN_PASSWORD=새비밀번호
+  sudo docker-compose -f /opt/hwatu/docker-compose.prod.yml up -d --force-recreate
+  ```
+- `.env`를 지우면 비밀번호를 더 이상 덮어쓰지 않고, 그 뒤로는 화면에서 바꾼 비밀번호가 유지됩니다.
 
 ## 주의할 점
 
