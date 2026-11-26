@@ -22,6 +22,7 @@ git push main ─▶ GitHub Actions
 | 종류 | 이름 / ID | 비고 |
 |---|---|---|
 | EC2 | `i-080a534807866ac34` (`hwatu-server`) | Amazon Linux 2023, t3.small, gp3 16GB, 스왑 1GB |
+| Elastic IP | `43.201.88.36` (`eipalloc-02549031486ff59b5`, `hwatu-eip`) | 고정 IP. 도메인 A 레코드를 여기로 |
 | 보안 그룹 | `hwatu-sg` (`sg-06c0111a4f0395534`) | 인바운드 80, 443만 |
 | EC2 역할 | `hwatu-ec2-ssm-role` / 프로필 `hwatu-ec2-ssm-profile` | SSM 접속 + ECR pull(인라인 `hwatu-ecr-pull`) |
 | ECR | `938436186735.dkr.ecr.ap-northeast-2.amazonaws.com/hwatu` | 최근 이미지 10개만 보관 |
@@ -66,14 +67,15 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
 
 ## 주의할 점
 
-- **IP가 바뀜**: Elastic IP를 붙이지 않았으므로 서버를 껐다 켜면 공인 IP가 바뀝니다.
-  배포 후 상태 확인은 매번 현재 IP로 하므로 배포에는 문제없지만, 접속 주소는 바뀝니다.
+- **고정 IP**: Elastic IP `43.201.88.36`을 붙여서 서버를 껐다 켜도 주소가 그대로입니다.
+  서버를 꺼 두는 동안에도 Elastic IP 요금(시간당 약 $0.005)이 나옵니다. 서버를 완전히 내릴 때는 반납하세요
+  (`aws ec2 release-address --allocation-id eipalloc-02549031486ff59b5`).
 - **데이터**: 게임 머니와 계정은 서버 디스크의 `/opt/hwatu/data`(H2 파일)에만 있습니다. 아직 백업이 없습니다.
 - **HTTPS 없음**: 도메인을 연결하기 전까지는 `http://IP`로만 접속됩니다.
 
 ## 도메인 + HTTPS 붙이기 (나중에)
 
-1. 도메인 사이트(내도메인.한국 등)에서 A 레코드 → 서버 공인 IP
+1. 도메인 사이트(내도메인.한국 등)에서 A 레코드 → `43.201.88.36`
 2. 서버에서:
    ```bash
    sudo sed -i 's/server_name _;/server_name 도메인;/' /etc/nginx/conf.d/hwatu.conf && sudo nginx -t && sudo systemctl reload nginx
@@ -81,7 +83,6 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
    sudo certbot --nginx -d 도메인
    echo '0 */12 * * * root certbot renew --quiet --deploy-hook "systemctl reload nginx"' | sudo tee /etc/cron.d/certbot
    ```
-3. IP가 바뀌지 않게 하려면 Elastic IP를 붙입니다(서버를 꺼 두는 동안에도 요금이 나옴).
 
 ## 처음부터 다시 만들 때 순서
 
@@ -94,5 +95,5 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
 
 ## 지울 때 (요금 나오는 것)
 
-EC2 종료(terminate) → ECR `hwatu` 이미지 → IAM 역할 2개와 인스턴스 프로필 → 보안 그룹 `hwatu-sg`.
+EC2 종료(terminate) → Elastic IP 반납 → ECR `hwatu` 이미지 → IAM 역할 2개와 인스턴스 프로필 → 보안 그룹 `hwatu-sg`.
 OIDC 공급자는 다른 프로젝트도 쓰므로 남겨 둡니다. 지우기 전에 `/opt/hwatu/data`를 내려받아 두세요.
