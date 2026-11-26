@@ -18,6 +18,7 @@ env:
   ECR_REGISTRY: 938436186735.dkr.ecr.ap-northeast-2.amazonaws.com
   ECR_REPO: 938436186735.dkr.ecr.ap-northeast-2.amazonaws.com/hwatu
   DEPLOY_ROLE: arn:aws:iam::938436186735:role/hwatu-github-actions-deploy
+  SITE_URL: https://xn--v27b19e.xn--yq5b.xn--3e0b707e   # 화투.웹.한국
 
 jobs:
   build:
@@ -102,11 +103,11 @@ jobs:
       - name: Health check
         if: steps.instance.outputs.state == 'running'
         run: |
-          URL="http://${{ steps.instance.outputs.ip }}/actuator/health"
+          URL="$SITE_URL/actuator/health"
           for i in $(seq 1 24); do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' "$URL" || true)
             echo "try $i: $CODE"
-            [ "$CODE" = 200 ] && { echo "배포 완료: http://${{ steps.instance.outputs.ip }}/"; exit 0; }
+            [ "$CODE" = 200 ] && { echo "배포 완료: https://화투.웹.한국/"; exit 0; }
             sleep 5
           done
           exit 1

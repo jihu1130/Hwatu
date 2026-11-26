@@ -33,10 +33,32 @@ mkdir -p "$APP_DIR/data"
 chown "$APP_UID:$APP_UID" "$APP_DIR/data"
 chmod 700 "$APP_DIR/data"
 
-echo "== nginx =="
-NGINX_CONF="${NGINX_CONF:-}"
-if [ -n "$NGINX_CONF" ]; then
-  printf '%s' "$NGINX_CONF" | base64 -d > /etc/nginx/conf.d/hwatu.conf
+echo "== nginx (인증서 받기 전 임시 http 설정. HTTPS 는 setup-https.sh 가 바꿈) =="
+if [ ! -d /etc/letsencrypt/live ]; then
+  cat > /etc/nginx/conf.d/hwatu.conf <<'EOF'
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    location /ws {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 1h;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+EOF
 else
   curl -fsSL "$REPO_RAW/deploy/nginx-hwatu.conf" -o /etc/nginx/conf.d/hwatu.conf
 fi

@@ -1,5 +1,7 @@
 # 화투방 배포 (GitHub Actions → AWS)
 
+**주소: https://화투.웹.한국/** (퓨니코드 `xn--v27b19e.xn--yq5b.xn--3e0b707e`)
+
 `main`에 push하면 자동으로 테스트하고, 이미지를 만들어 EC2에 배포합니다.
 다른 브랜치 push와 PR은 테스트만 합니다.
 
@@ -9,9 +11,10 @@ git push main ─▶ GitHub Actions
                   └ deploy: OIDC로 임시 AWS 권한
                             → Docker 이미지 → ECR (태그: 커밋 SHA, latest)
                             → SSM으로 EC2에 compose 파일 내려받기 + pull + up -d
-                            → http://<서버IP>/actuator/health 가 200 인지 확인
+                            → https://화투.웹.한국/actuator/health 가 200 인지 확인
 
-사용자 ─http─▶ EC2 nginx(80) ─▶ 127.0.0.1:8080 Spring Boot (Docker, host 네트워크)
+사용자 ─https─▶ EC2 nginx(443, Let's Encrypt) ─▶ 127.0.0.1:8080 Spring Boot (Docker, host 네트워크)
+        (http, www, IP 로 들어오면 https://화투.웹.한국 으로 이동)
                                    └ /opt/hwatu/data  (H2 DB, 관리자 비밀번호 파일)
 ```
 
@@ -38,6 +41,7 @@ git push main ─▶ GitHub Actions
 | `deploy/docker-compose.prod.yml` | 서버 compose 파일. **배포할 때마다 서버에 자동으로 덮어씀** |
 | `deploy/nginx-hwatu.conf` | nginx 설정 (WebSocket `/ws` 포함). 바꾸면 서버에 직접 반영해야 함 |
 | `deploy/setup-server.sh` | 새 서버 준비 (docker, compose, nginx, cron, 스왑, 폴더) |
+| `deploy/setup-https.sh` | certbot 설치, 인증서 발급, nginx 설정 교체, 자동 갱신 등록 |
 
 ## 자주 쓰는 명령
 
@@ -71,18 +75,19 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
   서버를 꺼 두는 동안에도 Elastic IP 요금(시간당 약 $0.005)이 나옵니다. 서버를 완전히 내릴 때는 반납하세요
   (`aws ec2 release-address --allocation-id eipalloc-02549031486ff59b5`).
 - **데이터**: 게임 머니와 계정은 서버 디스크의 `/opt/hwatu/data`(H2 파일)에만 있습니다. 아직 백업이 없습니다.
-- **HTTPS 없음**: 도메인을 연결하기 전까지는 `http://IP`로만 접속됩니다.
+- **로그인 쿠키는 https 전용**: compose에서 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`. 내 PC(http://localhost)에서는 영향 없음.
 
-## 도메인 + HTTPS 붙이기 (나중에)
+## 도메인 · HTTPS
 
-1. 도메인 사이트(내도메인.한국 등)에서 A 레코드 → `43.201.88.36`
-2. 서버에서:
-   ```bash
-   sudo sed -i 's/server_name _;/server_name 도메인;/' /etc/nginx/conf.d/hwatu.conf && sudo nginx -t && sudo systemctl reload nginx
-   sudo python3 -m pip install certbot certbot-nginx
-   sudo certbot --nginx -d 도메인
-   echo '0 */12 * * * root certbot renew --quiet --deploy-hook "systemctl reload nginx"' | sudo tee /etc/cron.d/certbot
-   ```
+- 도메인: 내도메인.한국 `화투.웹.한국`. IP연결(A) 두 개 — 빈칸과 `www` 모두 `43.201.88.36`. AAAA는 쓰지 않음(서버에 IPv6 없음).
+- 인증서: Let's Encrypt, `화투.웹.한국` + `www.화투.웹.한국`. 이메일 없이 등록해서 만료 안내 메일은 오지 않음.
+- 자동 갱신: `/etc/cron.d/certbot-renew` 가 하루 두 번(03:17, 15:17) `certbot renew` → 갱신되면 nginx reload.
+  기록은 `/var/log/certbot-renew.log`.
+- certbot 은 `/opt/certbot` 가상환경에 설치 (AL2023 기본 저장소에 없음).
+- 새 서버에 다시 만들 때: `deploy/setup-server.sh` → 도메인 A 레코드 변경 → `deploy/setup-https.sh`.
+- nginx 설정(`deploy/nginx-hwatu.conf`)을 바꾸면 배포로 반영되지 않습니다. 서버에서
+  `sudo curl -fsSL https://raw.githubusercontent.com/jihu1130/Hwatu/main/deploy/nginx-hwatu.conf -o /etc/nginx/conf.d/hwatu.conf && sudo nginx -t && sudo systemctl reload nginx`
+- 인증서 상태 확인: `sudo certbot certificates`
 
 ## 처음부터 다시 만들 때 순서
 

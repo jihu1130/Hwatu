@@ -9,6 +9,7 @@ services:
     environment:
       SERVER_ADDRESS: 127.0.0.1     # 외부에서 8080으로 직접 못 들어오게
       SERVER_PORT: "8080"
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"   # https 에서만 로그인 쿠키를 보냄
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:+UseSerialGC"
       TZ: Asia/Seoul
     volumes:
