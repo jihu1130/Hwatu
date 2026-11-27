@@ -255,7 +255,7 @@ class SeotdaView {
       ${p.lastAct ? `<span class="bubble${p.lastAct.startsWith('다이') ? ' die' : ''}">${esc(p.lastAct)}</span>` : ''}
       ${p.won ? '<span class="wonmark">승</span>' : ''}
       <div class="pinfo"><span class="av">${p.avatar}</span>
-        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움'}</small></div></div>
+        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움'}</small><em class="wr">${winRateText(p)}</em></div></div>
       <div class="sd-cards"></div>
       <div class="hname">${p.hand ? esc(p.hand) : (p.folded && !p.sitout ? '다이' : '&nbsp;')}</div>`;
     const cs = d.querySelector('.sd-cards');

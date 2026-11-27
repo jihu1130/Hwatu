@@ -25,6 +25,8 @@ public class Player {
     /** DB에 마지막으로 반영한 머니 */
     public long savedMoney;
     public int seat;
+    /** 사람: 이 게임 종류의 지금까지 승·패 (자리에 승률로 보여 준다) */
+    public int statW, statL;
 
     public volatile Conn conn;
     public volatile boolean left;
@@ -82,7 +84,12 @@ public class Player {
         m.put("ai", ai);
         m.put("level", level);
         m.put("money", money);
-        m.put("winRate", winRate);
+        if (ai) m.put("winRate", winRate);
+        else {
+            int g = statW + statL;
+            m.put("games", g);
+            m.put("winRate", g == 0 ? null : Math.round(statW * 100f / g));
+        }
         m.put("online", ai || online());
         m.put("left", left);
         return m;

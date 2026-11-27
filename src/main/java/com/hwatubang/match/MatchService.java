@@ -410,7 +410,13 @@ public class MatchService implements RoomHost {
         for (Waiting w : ws) {
             waitingByUser.remove(w.user.id);
             User fresh = users.find(w.user.id).orElse(w.user);
-            players.add(Player.human(fresh, w.conn));
+            Player hp = Player.human(fresh, w.conn);
+            switch (key.type()) {
+                case MATGO -> { hp.statW = fresh.matgoW; hp.statL = fresh.matgoL; }
+                case GOSTOP -> { hp.statW = fresh.gostopW; hp.statL = fresh.gostopL; }
+                case SEOTDA -> { hp.statW = fresh.seotdaW; hp.statL = fresh.seotdaL; }
+            }
+            players.add(hp);
             used.add(fresh.nickname);
         }
         while (players.size() < key.size()) players.add(AiFactory.make(key.stake(), used));
@@ -450,6 +456,8 @@ public class MatchService implements RoomHost {
         try {
             users.addMoney(p.userId, delta);
             users.record(p.userId, room.type, win);
+            if (win) p.statW++;
+            else p.statL++;
         } catch (Exception e) {
             log.error("persist failed for user {}", p.userId, e);
         }

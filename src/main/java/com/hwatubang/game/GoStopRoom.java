@@ -150,6 +150,12 @@ public class GoStopRoom extends Room {
         d.put("goCount", p.goCount);
         d.put("lines", sc.lines());
         d.put("handLeft", p.hand.size());
+        try {
+            GoStopSim.Odds o = GoStopSim.ifGo(players, p, floor, deck.size(), ppeokOwner, winScore, s);
+            if (o != null) d.put("odds", Map.of("win", o.win(), "lose", o.lose(), "nagari", o.nagari(), "runs", o.runs()));
+        } catch (RuntimeException e) {
+            // 예측이 실패해도 고/스톱은 그대로 묻는다
+        }
         JsonNode r = ask(p, "go", d, GO_MS);
         return r != null && r.path("go").asBoolean(false);
     }

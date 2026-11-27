@@ -171,9 +171,15 @@ class GoStopView {
   async askGo(p) {
     const lines = p.lines.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}점</td></tr>`).join('');
     const next = p.goCount + 1;
+    const o = p.odds;
+    const odds = o ? `<div class="odds">
+        <div class="odds-bar" aria-hidden="true"><i class="ow" style="width:${o.win}%"></i><i class="on" style="width:${o.nagari}%"></i><i class="ol" style="width:${o.lose}%"></i></div>
+        <p class="odds-t">고 하면 <b class="ow">이길 확률 ${o.win}%</b> · <b class="ol">질 확률 ${o.lose}%</b>${o.nagari ? ` · 나가리 ${o.nagari}%` : ''}</p>
+        <p class="note">스톱하면 지금 ${p.score}점으로 바로 이깁니다. 확률은 남은 판을 ${o.runs}번 미리 돌려 본 예상이라 실제와 다를 수 있습니다 (상대 패는 모르는 채로 계산).</p>
+      </div>` : '';
     const v = await UI.modal({
       title: `${p.score}점! 고 할까요?`,
-      body: `<table class="res-t">${lines}</table>
+      body: `<table class="res-t">${lines}</table>${odds}
         <p class="note">고: +${next}점${next >= 3 ? `, 점수 ×${2 ** (next - 2)}` : ''}. 그 뒤 상대가 먼저 나면 고박으로 2배를 냅니다.<br>남은 손패 ${p.handLeft}장 · 시간 안에 고르지 않으면 스톱합니다.</p>`,
       buttons: [{ label: '스톱', value: false }, { label: `${next}고`, value: true, primary: true }],
     });
@@ -263,7 +269,7 @@ class GoStopView {
     d.innerHTML = `
       <div class="pinfo">
         <span class="av">${p.avatar}</span>
-        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움 (AI 대신)'}</small></div>
+        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움 (AI 대신)'}</small><em class="wr">${winRateText(p)}</em></div>
         <div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
         ${!mine ? `<div class="ohand" title="손패 ${p.hand}장">${'<i></i>'.repeat(p.hand)}</div>` : ''}
         <div class="pscore"><b>${p.score}</b><small>점</small></div>
