@@ -4,8 +4,11 @@ import java.util.List;
 
 /** 방이 바깥(매칭, DB)에 알리는 일 */
 public interface RoomHost {
-    /** 사람 플레이어의 머니 변화를 DB에 반영하고, win이 null이 아니면 전적도 남긴다 */
-    void persist(Player p, GameType type, Boolean win);
+    /**
+     * 판이 끝났을 때: 사람 플레이어의 머니 변화를 DB에 반영하고 전적과 최근 판 기록을 남긴다.
+     * @param note 기록에 남길 결과 설명 (예: 38광땡, 피박)
+     */
+    void persist(Player p, Room room, boolean win, String note);
 
     /** 사람이 방에서 빠졌다 (나가기, 머니 부족) */
     void detach(Player p, Room room);

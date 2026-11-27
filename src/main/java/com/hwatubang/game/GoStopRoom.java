@@ -514,7 +514,17 @@ public class GoStopRoom extends Room {
         nagari = 1;
         starter = w.seat;
         turn = w.seat;
-        for (Player p : players) if (!p.ai) host.persist(p, type, p == w);
+        String winNote = special != null ? special
+                : base + "점" + (mults.isEmpty() ? "" : " · " + String.join(" · ", mults));
+        for (Player p : players) {
+            if (p.ai) continue;
+            if (p == w) host.persist(p, this, true, winNote);
+            else {
+                Pay mine = pays.stream().filter(x -> x.l == p).findFirst().orElse(null);
+                String tags = mine == null || mine.tags.isEmpty() ? "" : " · " + String.join(" · ", mine.tags);
+                host.persist(p, this, false, w.name + " " + winNote + tags);
+            }
+        }
         say(w.name + " 님 승리!");
         broadcastState();
         Map<String, Object> r = new LinkedHashMap<>();

@@ -1,6 +1,7 @@
 package com.hwatubang.user;
 
 import com.hwatubang.match.MatchService;
+import com.hwatubang.record.RecordService;
 import com.hwatubang.ws.GameSocketHandler;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
@@ -26,12 +27,14 @@ public class AdminController {
     private final UserService users;
     private final MatchService match;
     private final GameSocketHandler sockets;
+    private final RecordService records;
     private final Instant startedAt = Instant.now();
 
-    public AdminController(UserService users, MatchService match, GameSocketHandler sockets) {
+    public AdminController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records) {
         this.users = users;
         this.match = match;
         this.sockets = sockets;
+        this.records = records;
     }
 
     private User admin(HttpSession session) {
@@ -92,6 +95,14 @@ public class AdminController {
     public Map<String, Object> one(@PathVariable Long id, HttpSession session) {
         admin(session);
         return row(users.find(id).orElseThrow(() -> bad("없는 사용자입니다.")));
+    }
+
+    /** 이 사람의 최근 판 기록 */
+    @GetMapping("/users/{id}/history")
+    public Map<String, Object> history(@PathVariable Long id, HttpSession session) {
+        admin(session);
+        users.find(id).orElseThrow(() -> bad("없는 사용자입니다."));
+        return records.history(id);
     }
 
     public record MoneyReq(Long money, Long delta) {}

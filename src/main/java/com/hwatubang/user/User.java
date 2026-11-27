@@ -44,4 +44,11 @@ public class User {
     @Column(nullable = false, columnDefinition = "boolean default false not null")
     public boolean banned;
     public Instant createdAt;
+
+    /** 출석 보상을 마지막으로 받은 날 (한국 날짜) */
+    public java.time.LocalDate dailyDate;
+
+    /** 출석 연속 일수 (마지막으로 받은 날 기준) */
+    @Column(nullable = false, columnDefinition = "integer default 0 not null")
+    public int dailyStreak;
 }

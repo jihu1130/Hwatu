@@ -52,6 +52,9 @@
       <input id="nick" maxlength="10" autocomplete="off">
       <span class="money"><span id="money">0</span>냥</span>
       <button id="refill" class="btn-ghost small">무료 충전</button>
+      <button id="daily-open" class="btn-ghost small daily-btn">🎁 출석</button>
+      <button id="history-open" class="btn-ghost small">📜 기록</button>
+      <span id="lobby-sound"></span>
       <button id="admin-open" class="btn-ghost small admin-btn" hidden>관리자</button>
       <button id="pw-open" class="btn-ghost small" hidden>비밀번호 변경</button>
       <button id="logout" class="btn-ghost small">로그아웃</button>
@@ -74,6 +77,7 @@
       </div>
     </div>
     <div class="lb-tools">
+      <button id="friend-open" class="btn-ghost friend-btn">👥 친구와 하기</button>
       <button id="rules" class="btn-ghost">게임 규칙 · 족보</button>
     </div>
   </div>
@@ -153,10 +157,13 @@
 <section id="game" hidden></section>
 
 <script src="js/common.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/cards.js"></script>
 <script src="js/view-gostop.js"></script>
 <script src="js/view-seotda.js"></script>
 <script src="js/account.js"></script>
+<script src="js/lobby.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

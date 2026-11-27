@@ -1,6 +1,7 @@
 package com.hwatubang.user;
 
 import com.hwatubang.match.MatchService;
+import com.hwatubang.record.RecordService;
 import com.hwatubang.ws.GameSocketHandler;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -25,11 +26,13 @@ public class AuthController {
     private final UserService users;
     private final MatchService match;
     private final GameSocketHandler sockets;
+    private final RecordService records;
 
-    public AuthController(UserService users, MatchService match, GameSocketHandler sockets) {
+    public AuthController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records) {
         this.users = users;
         this.match = match;
         this.sockets = sockets;
+        this.records = records;
     }
 
     public record SignupReq(String username, String password, String nickname) {}
@@ -109,6 +112,23 @@ public class AuthController {
         return dto(users.refill(u.id));
     }
 
+    /** 내 최근 판 기록 */
+    @GetMapping("/me/history")
+    public Map<String, Object> history(HttpSession session) {
+        return records.history(current(session).id);
+    }
+
+    /** 출석 보상 받기. 게임 중에는 판의 머니와 어긋나므로 막는다 */
+    @PostMapping("/me/daily")
+    public Map<String, Object> daily(HttpSession session) {
+        User u = current(session);
+        if (match.roomOf(u.id) != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "게임 중에는 받을 수 없습니다. 로비에서 받아 주세요.");
+        long reward = users.claimDaily(u.id);
+        Map<String, Object> m = dto(users.find(u.id).orElseThrow());
+        m.put("reward", reward);
+        return m;
+    }
+
     @GetMapping("/lobby")
     public Map<String, Object> lobby() {
         List<Map<String, Object>> rank = users.ranking().stream()
@@ -126,6 +146,7 @@ public class AuthController {
         m.put("money", u.money);
         m.put("guest", u.guest);
         m.put("admin", u.admin);
+        m.put("daily", UserService.dailyInfo(u));
         m.put("stats", Map.of(
                 "matgo", Map.of("w", u.matgoW, "l", u.matgoL),
                 "gostop", Map.of("w", u.gostopW, "l", u.gostopL),

@@ -38,8 +38,8 @@ class SeotdaView {
     <div class="sd">
       <div class="topbar">
         <button class="btn-ghost" data-act="exit">← 나가기</button>
-        <div class="tb-title">섯다<small>기본 판돈 ${fmt(this.info.stake)}냥 · ${this.info.seats.length}인 · 온라인</small></div>
-        <div class="tb-mult"></div>
+        <div class="tb-title">섯다<small>기본 판돈 ${fmt(this.info.stake)}냥 · ${this.info.seats.length}인 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
+        <div class="tb-right"><div class="tb-mult"></div><span class="tb-tools"></span></div>
       </div>
       <div class="sd-opps"></div>
       <div class="sd-center">
@@ -53,15 +53,37 @@ class SeotdaView {
     this.$ = s => this.root.querySelector(s);
     this.$('[data-act=exit]').onclick = () => this.app.leaveRoom(true);
     this.drawActions();
+    Chat.attach(this);
   }
 
-  onState(s) { this.s = s; this.render(); }
-  onFx(m) { UI.fx(m.text, '', m.cards); }
+  onState(s) {
+    const prev = this.s;
+    this.s = s;
+    this.render();
+    if (prev) this.sound(prev, s);
+  }
+
+  /** 상태가 바뀐 모양을 보고 효과음: 패 받기 · 베팅 · 공개 · 승패 */
+  sound(a, b) {
+    const cards = x => x.seats.reduce((n, p) => n + p.cards.length, 0);
+    if (!a.over && b.over) {
+      const me = b.seats[b.mySeat];
+      if (me.won) Sfx.play('win');
+      else if (!me.sitout) Sfx.play('lose');
+      return;
+    }
+    if (!a.reveal && b.reveal) { Sfx.play('take'); return; }
+    if (cards(b) > cards(a)) { Sfx.play('flip'); return; }
+    const acted = b.seats.find((p, i) => p.lastAct && a.seats[i] && p.lastAct !== a.seats[i].lastAct);
+    if (acted) Sfx.play(acted.lastAct.startsWith('다이') ? 'die' : 'chip');
+  }
+  onFx(m) { Sfx.play(m.cards ? 'special' : 'fx'); UI.fx(m.text, '', m.cards); }
   onResult() { }
 
   onPrompt(p) {
     this.prompt = p;
     this.startTimer(p.ms);
+    Sfx.play('turn');
     if (p.kind === 'bet') this.drawActions(p);
     if (p.kind === 'deal') this.openDeal(p);
   }
@@ -225,6 +247,7 @@ class SeotdaView {
 
   seatEl(p, seat, mine) {
     const d = document.createElement('div');
+    d.dataset.seat = seat;
     d.className = 'seat sd-seat' + (mine ? ' me' : '') + (this.s.turn === seat ? ' turn' : '')
       + (p.folded && !p.sitout ? ' folded' : '') + (p.sitout ? ' out' : '') + (p.won ? ' won' : '') + (p.online ? '' : ' away');
     const who = p.ai ? `<span class="lv lv-${p.level}">AI ${p.level}</span>` : `<span class="lv lv-human">${mine ? '나' : '사람'}</span>`;
@@ -240,5 +263,5 @@ class SeotdaView {
     return d;
   }
 
-  destroy() { this.stopTimer(); UI.closeAll(); }
+  destroy() { this.stopTimer(); UI.closeAll(); Chat.detach(); }
 }

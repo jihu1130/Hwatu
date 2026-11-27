@@ -72,6 +72,15 @@ public abstract class Room implements Runnable {
 
     public final long createdAt = System.currentTimeMillis();
 
+    /** 친구 방 코드. 일반 매칭으로 만든 방이면 null */
+    public volatile String code;
+
+    /** 이 사람을 뺀 나머지 자리 이름 (최근 판 기록용) */
+    public String othersOf(Player me) {
+        return players.stream().filter(p -> p != me).map(p -> p.name + (p.ai ? "(AI)" : ""))
+                .collect(java.util.stream.Collectors.joining(", "));
+    }
+
     /** 관리자 화면용 요약: 방 정보와 자리마다 누가 앉았는지 */
     public Map<String, Object> adminInfo() {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -79,6 +88,7 @@ public abstract class Room implements Runnable {
         m.put("game", type.title);
         m.put("stake", stake);
         m.put("createdAt", createdAt);
+        m.put("code", code);
         m.put("msg", msg);
         List<Map<String, Object>> seats = new ArrayList<>();
         for (Player p : List.copyOf(players)) {
@@ -153,6 +163,7 @@ public abstract class Room implements Runnable {
         m.put("room", id);
         m.put("game", type.code);
         m.put("stake", stake);
+        if (code != null) m.put("code", code);
         m.put("mySeat", p.seat);
         m.put("seats", players.stream().map(Player::brief).toList());
         return m;
@@ -226,6 +237,38 @@ public abstract class Room implements Runnable {
     public void onDisconnect(Long userId, Conn c) {
         Player p = playerOf(userId);
         if (p != null && p.conn == c) p.conn = null;
+    }
+
+    /** 채팅 한 줄 최대 길이 */
+    public static final int CHAT_MAX = 40;
+
+    /**
+     * 방 안 채팅. 10초에 5번, 0.7초에 1번까지만 받는다.
+     * @return 사용자에게 알릴 문장 (막혔을 때). 보냈으면 null
+     */
+    public String onChat(Long userId, String raw) {
+        Player p = playerOf(userId);
+        if (p == null || p.left) return null;
+        String text = cleanChat(raw);
+        if (text.isEmpty()) return null;
+        long now = System.currentTimeMillis();
+        synchronized (p.chatTimes) {
+            while (!p.chatTimes.isEmpty() && now - p.chatTimes.peekFirst() > 10_000) p.chatTimes.pollFirst();
+            Long last = p.chatTimes.peekLast();
+            if (p.chatTimes.size() >= 5 || (last != null && now - last < 700)) return "채팅을 너무 빨리 보내고 있습니다. 잠시 뒤에 보내 주세요.";
+            p.chatTimes.addLast(now);
+        }
+        broadcast(Map.of("t", "chat", "seat", p.seat, "name", p.name, "text", text));
+        return null;
+    }
+
+    /** 줄바꿈·제어 문자를 없애고, 공백을 하나로 줄이고, 길이를 자른다 */
+    static String cleanChat(String raw) {
+        if (raw == null) return "";
+        String s = raw.replaceAll("[\\p{Cc}\\p{Cf}&&[^\\u200D]]", " ").replaceAll("\\s+", " ").strip();
+        int n = s.codePointCount(0, s.length());
+        if (n > CHAT_MAX) s = s.substring(0, s.offsetByCodePoints(0, CHAT_MAX));
+        return s;
     }
 
     public void onLeave(Long userId) {

@@ -65,7 +65,17 @@ const RULES_HTML = `
 <h4>섯다 베팅</h4>
 <p>한 장 받고 1차 베팅, 두 번째 장을 받고 2차 베팅 뒤 패를 공개합니다.
 삥: 기본 판돈 · 쿼터: 판돈의 1/4 · 하프: 판돈의 1/2 · 따당: 앞 사람이 올린 금액의 2배 · 콜 · 체크 · 다이.
-한 베팅 라운드에서 한 사람은 한 번만 올릴 수 있습니다. 방은 사람이 남아 있는 동안 5초 간격으로 판을 계속 돌립니다.</p>`;
+한 베팅 라운드에서 한 사람은 한 번만 올릴 수 있습니다. 방은 사람이 남아 있는 동안 5초 간격으로 판을 계속 돌립니다.</p>
+<h4>친구 방 · 채팅</h4>
+<ul>
+<li><b>친구와 하기</b>: 방을 만들면 5자리 코드가 나옵니다. 친구가 코드나 초대 링크로 들어오면 같은 방에서 합니다. 방장이 시작하면 빈자리는 AI가 채웁니다.</li>
+<li><b>채팅</b>: 게임 화면 위 💬 버튼으로 자주 쓰는 말 · 이모티콘 · 짧은 말(40자)을 보냅니다. 다른 사람 채팅은 숨길 수 있습니다.</li>
+</ul>
+<h4>머니 받기</h4>
+<ul>
+<li><b>출석 보상</b>: 하루 한 번. 연속으로 받을수록 늘어나고 7일째는 50만 냥입니다.</li>
+<li><b>무료 충전</b>: 머니가 30만 냥 아래로 떨어지면 100만 냥으로 채울 수 있습니다.</li>
+</ul>`;
 
 const TITLES = { matgo: '맞고', gostop: '고스톱', seotda: '섯다' };
 const SIZES = { matgo: 2, gostop: 3 };
@@ -124,6 +134,9 @@ const Match = {
     this.el.querySelector('.match').classList.add('done');
     this.el.querySelector('.mtitle').textContent = '매칭 완료!';
     this.el.querySelector('.mcancel').hidden = true;
+    const fs = this.el.querySelector('.fr-start');
+    if (fs) fs.hidden = true;
+    Sfx.play('match');
     const humans = m.seats.filter(s => !s.ai).length;
     this.el.querySelector('.mnote').textContent = humans > 1 ? `사람 ${humans}명이 함께합니다` : '이번 판은 AI와 겨룹니다';
     return sleep(1300).then(() => this.close());
@@ -140,6 +153,12 @@ const App = {
   authMode: 'login',
 
   async init() {
+    // 초대 링크(?room=코드)로 들어왔으면 로그인 뒤 그 방으로 들어간다
+    const room = new URLSearchParams(location.search).get('room');
+    if (room) {
+      this.pendingRoom = room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+      history.replaceState(null, '', location.pathname);
+    }
     this.bindAuth();
     this.bindLobby();
     this.bindNet();
@@ -237,6 +256,7 @@ const App = {
     $('#refill').title = low ? '1,000,000냥으로 충전' : '30만 냥 미만일 때 충전할 수 있습니다';
     $('#logout').textContent = me.guest ? '나가기' : '로그아웃';
     $('#admin-open').hidden = !me.admin;
+    Daily.paint(me);
     $('#pw-open').hidden = me.guest;
     ['matgo', 'gostop', 'seotda'].forEach(k => {
       const s = me.stats[k];
@@ -286,6 +306,10 @@ const App = {
       this.showAuth();
     };
     $('#admin-open').onclick = () => { location.href = 'admin.html'; };
+    $('#daily-open').onclick = () => Daily.open();
+    $('#history-open').onclick = () => History.open();
+    $('#friend-open').onclick = () => Friend.open();
+    $('#lobby-sound').append(Sfx.button());
     $('#pw-open').onclick = () => Account.changePassword();
     $('#rules').onclick = () => UI.modal({
       title: '게임 규칙 · 족보', body: RULES_HTML, cls: 'wide', buttons: [{ label: '닫기', value: 1, primary: true }],
@@ -311,7 +335,9 @@ const App = {
   requeue() {
     this.closeGame();
     this.show('lobby');
-    if (this.lastQueue) this.queue(this.lastQueue.game, this.lastQueue.stake, this.lastQueue.size);
+    const q = this.lastQueue;
+    if (q && q.code) Friend.join(q.code);
+    else if (q) this.queue(q.game, q.stake, q.size);
   },
 
   /* ---------- 게임 ---------- */
@@ -319,7 +345,8 @@ const App = {
     if (!m.reconnect) await Match.done(m);
     else Match.close();
     this.closeGame();
-    this.lastQueue = this.lastQueue || { game: m.game, stake: m.stake, size: m.seats.length };
+    if (m.code) this.lastQueue = { code: m.code, game: m.game };
+    else if (!this.lastQueue || this.lastQueue.code) this.lastQueue = { game: m.game, stake: m.stake, size: m.seats.length };
     this.show('game');
     const root = $('#game');
     this.view = m.game === 'seotda' ? new SeotdaView(root, m, this) : new GoStopView(root, m, this);
@@ -354,9 +381,16 @@ const App = {
   bindNet() {
     Net.on('open', () => { $('#net-dot').className = 'dot on'; $('#net-text').textContent = '서버에 연결됨'; });
     Net.on('close', () => { $('#net-dot').className = 'dot'; $('#net-text').textContent = '연결이 끊겨 다시 연결하는 중…'; Match.close(); });
-    Net.on('hello', m => { this.me = m.me; this.updateMe(); });
+    Net.on('hello', m => {
+      this.me = m.me;
+      this.updateMe();
+      if (this.pendingRoom && !this.view) { Friend.join(this.pendingRoom); this.pendingRoom = null; }
+      else Daily.maybeAsk(this.me);
+    });
     Net.on('queue', m => Match.update(m));
-    Net.on('notice', m => UI.modal({ title: '📢 공지', body: esc(m.text).replace(/\n/g, '<br>'), buttons: [{ label: '확인', value: 1, primary: true }] }));
+    Net.on('friend', m => Friend.show(m));
+    Net.on('chat', m => Chat.onMessage(m));
+    Net.on('notice', m => Sfx.play('turn') || UI.modal({ title: '📢 공지', body: esc(m.text).replace(/\n/g, '<br>'), buttons: [{ label: '확인', value: 1, primary: true }] }));
     Net.on('matched', m => this.openGame(m));
     Net.on('state', m => { if (this.view) this.view.onState(m.s); else this.pendingState = m.s; });
     Net.on('prompt', m => this.view && this.view.onPrompt(m));

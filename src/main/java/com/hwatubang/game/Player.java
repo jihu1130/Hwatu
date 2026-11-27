@@ -30,6 +30,8 @@ public class Player {
     public volatile boolean left;
     public volatile long goneSince;
     public final BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
+    /** 최근 채팅 시각 (도배 막기) */
+    public final java.util.ArrayDeque<Long> chatTimes = new java.util.ArrayDeque<>();
 
     // 고스톱
     public List<Card> hand = new ArrayList<>();

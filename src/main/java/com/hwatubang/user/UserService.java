@@ -252,6 +252,50 @@ public class UserService {
         return u;
     }
 
+    /* ── 출석 보상 ── */
+
+    public static final java.time.ZoneId KST = java.time.ZoneId.of("Asia/Seoul");
+    /** 7일 주기 출석 보상. 7일째를 받으면 다시 1일째부터 */
+    public static final List<Long> DAILY_REWARDS = List.of(100_000L, 100_000L, 150_000L, 150_000L, 200_000L, 200_000L, 500_000L);
+
+    public static java.time.LocalDate today() {
+        return java.time.LocalDate.now(KST);
+    }
+
+    /** 지금 이어지고 있는 연속 출석 일수 (어제나 오늘 받았으면 이어짐, 아니면 0) */
+    private static int liveStreak(User u, java.time.LocalDate today) {
+        if (u.dailyDate == null) return 0;
+        return u.dailyDate.equals(today) || u.dailyDate.equals(today.minusDays(1)) ? u.dailyStreak : 0;
+    }
+
+    /** 출석 화면에 보일 정보: 오늘 받았는지, 연속 일수, 이번 주기에서 며칠째인지 */
+    public static java.util.Map<String, Object> dailyInfo(User u) {
+        var today = today();
+        boolean claimed = today.equals(u.dailyDate);
+        int streak = liveStreak(u, today);
+        // 오늘 받았으면 오늘이 주기의 몇째 날인지, 아니면 다음에 받을 날이 몇째 날인지
+        int day = claimed ? (streak - 1) % 7 + 1 : streak % 7 + 1;
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("claimed", claimed);
+        m.put("streak", streak);
+        m.put("day", day);
+        m.put("reward", DAILY_REWARDS.get(day - 1));
+        m.put("rewards", DAILY_REWARDS);
+        return m;
+    }
+
+    /** 출석 보상을 받는다. 받은 금액을 돌려준다 */
+    @Transactional
+    public long claimDaily(Long id) {
+        User u = repo.findById(id).orElseThrow();
+        var today = today();
+        if (today.equals(u.dailyDate)) throw bad("오늘 출석 보상은 이미 받았습니다. 내일 다시 와 주세요.");
+        int streak = liveStreak(u, today) + 1;
+        long reward = DAILY_REWARDS.get((streak - 1) % 7);
+        if (repo.claimDaily(id, today, streak, reward) == 0) throw bad("오늘 출석 보상은 이미 받았습니다. 내일 다시 와 주세요.");
+        return reward;
+    }
+
     @Transactional
     public User rename(Long id, String nickname) {
         User u = repo.findById(id).orElseThrow();

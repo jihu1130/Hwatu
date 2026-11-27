@@ -368,7 +368,12 @@ public class SeotdaRoom extends Room {
         long won = pot;
         pot = 0;
         over = true;
-        for (Player p : inHand) if (!p.ai) host.persist(p, type, p.won);
+        for (Player p : inHand) {
+            if (p.ai) continue;
+            String mine = p.folded ? "다이" : p.ev != null ? p.ev.name() : "";
+            String note = p.won ? reason : mine + (mine.isEmpty() ? "" : " · ") + "승자 " + winners.get(0).name + " (" + reason + ")";
+            host.persist(p, this, p.won, note);
+        }
         say(winners.stream().map(p -> p.name).collect(Collectors.joining(", ")) + " 님 승리 (" + reason + ") · " + fmt(won) + "냥 · 5초 뒤 다음 판");
         broadcastState();
     }

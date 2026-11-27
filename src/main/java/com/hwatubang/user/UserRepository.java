@@ -37,6 +37,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("update User u set u.money = case when u.money + :d < 0 then 0 else u.money + :d end where u.id = :id")
     int addMoney(@Param("id") Long id, @Param("d") long delta);
 
+    /** 출석 보상: 오늘 아직 받지 않았을 때만 한 번에 바꾼다 (두 번 눌러도 한 번만 지급) */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update User u set u.dailyDate = :today, u.dailyStreak = :streak, u.money = u.money + :reward "
+            + "where u.id = :id and (u.dailyDate is null or u.dailyDate <> :today)")
+    int claimDaily(@Param("id") Long id, @Param("today") java.time.LocalDate today,
+                   @Param("streak") int streak, @Param("reward") long reward);
+
     @Modifying
     @Query("update User u set u.matgoW = u.matgoW + :w, u.matgoL = u.matgoL + :l where u.id = :id")
     int recordMatgo(@Param("id") Long id, @Param("w") int w, @Param("l") int l);

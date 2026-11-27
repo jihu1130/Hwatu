@@ -19,8 +19,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 메시지 (모두 JSON, 필드 t가 종류)
- * 브라우저 → 서버: queue{game,stake,size} · cancel · act{pid,...} · leave · ping
- * 서버 → 브라우저: hello · queue · matched · state · prompt · promptEnd · fx · result · money · kicked · error
+ * 브라우저 → 서버: queue{game,stake,size} · cancel · act{pid,...} · leave · ping · chat{text}
+ *              friendCreate{game,stake,size} · friendJoin{code} · friendStart
+ * 서버 → 브라우저: hello · queue · friend · matched · state · prompt · promptEnd · fx · result · money · chat · kicked · error
  */
 @Component
 public class GameSocketHandler extends TextWebSocketHandler {
@@ -112,6 +113,23 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 if (err != null) conn.send(Map.of("t", "error", "text", err, "queue", true));
             }
             case "cancel" -> match.cancel(uid);
+            case "friendCreate" -> {
+                String err = match.createFriend(uid, conn, m.path("game").asText(), m.path("stake").asLong(), m.path("size").asInt(2));
+                if (err != null) conn.send(Map.of("t", "error", "text", err, "queue", true));
+            }
+            case "friendJoin" -> {
+                String err = match.joinFriend(uid, conn, m.path("code").asText());
+                if (err != null) conn.send(Map.of("t", "error", "text", err, "queue", true));
+            }
+            case "friendStart" -> {
+                String err = match.startFriend(uid);
+                if (err != null) conn.send(Map.of("t", "error", "text", err));
+            }
+            case "chat" -> {
+                Room r = match.roomOf(uid);
+                String err = r == null ? null : r.onChat(uid, m.path("text").asText(""));
+                if (err != null) conn.send(Map.of("t", "error", "text", err));
+            }
             case "act" -> {
                 Room r = match.roomOf(uid);
                 if (r != null) r.onAction(uid, m);

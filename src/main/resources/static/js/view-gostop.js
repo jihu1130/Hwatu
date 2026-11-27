@@ -18,8 +18,8 @@ class GoStopView {
     <div class="gs">
       <div class="topbar">
         <button class="btn-ghost" data-act="exit">← 나가기</button>
-        <div class="tb-title">${this.title}<small>점당 ${fmt(this.info.stake)}냥 · 온라인</small></div>
-        <div class="tb-mult"></div>
+        <div class="tb-title">${this.title}<small>점당 ${fmt(this.info.stake)}냥 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
+        <div class="tb-right"><div class="tb-mult"></div><span class="tb-tools"></span></div>
       </div>
       <div class="opps"></div>
       <div class="mid">
@@ -48,17 +48,36 @@ class GoStopView {
       if (cd && cd.dataset.m) this.root.querySelectorAll(`.fg[data-m="${cd.dataset.m}"]`).forEach(g => g.classList.add('hover'));
     });
     hand.addEventListener('mouseleave', () => this.root.querySelectorAll('.fg.hover').forEach(g => g.classList.remove('hover')));
+    Chat.attach(this);
   }
 
   get me() { return this.s.seats[this.s.mySeat]; }
 
   /* ---------- 서버 메시지 ---------- */
-  onState(s) { this.s = s; this.render(); }
-  onFx(m) { UI.fx(m.text, /고!$/.test(m.text) ? 'go' : '', m.cards); }
+  onState(s) {
+    const prev = this.s;
+    this.s = s;
+    this.render();
+    if (prev) this.sound(prev, s);
+  }
+
+  /** 상태가 바뀐 모양을 보고 효과음: 패를 먹으면 두 번 탁, 바닥만 바뀌면 한 번 탁 */
+  sound(a, b) {
+    const caught = x => x.seats.reduce((n, p) => n + p.captured.length, 0);
+    if (caught(b) > caught(a)) Sfx.play('take');
+    else if (a.floor.join() !== b.floor.join()) Sfx.play('slap');
+  }
+
+  onFx(m) {
+    const go = /고!$/.test(m.text);
+    Sfx.play(go ? 'go' : /스톱/.test(m.text) ? 'stop' : m.cards ? 'special' : 'fx');
+    UI.fx(m.text, go ? 'go' : '', m.cards);
+  }
 
   onPrompt(p) {
     this.prompt = p;
     this.startTimer(p.ms);
+    Sfx.play('turn');
     if (p.kind === 'play') this.render();
     else if (p.kind === 'choose') this.askChoose(p);
     else if (p.kind === 'go') this.askGo(p);
@@ -87,11 +106,16 @@ class GoStopView {
     t.hidden = false;
     const end = Date.now() + ms;
     const total = Math.max(ms, 1);
+    let lastSec = null;
     const tick = () => {
       const left = Math.max(0, end - Date.now());
       bar.style.width = (left / total * 100) + '%';
       t.classList.toggle('low', left < 5000);
-      t.dataset.sec = Math.ceil(left / 1000);
+      const sec = Math.ceil(left / 1000);
+      t.dataset.sec = sec;
+      // 마지막 5초는 초마다 작게 알린다
+      if (sec !== lastSec && sec > 0 && sec <= 5 && lastSec !== null) Sfx.play('warn');
+      lastSec = sec;
     };
     tick();
     this.timerIv = setInterval(tick, 200);
@@ -160,6 +184,7 @@ class GoStopView {
     this.stopTimer();
     UI.closeAll();
     if (r.nagari) { UI.toast(`나가리! 다음 판은 ${r.mult}배로 곧 시작합니다`, 3500); return; }
+    Sfx.play(r.winner === this.s.mySeat ? 'win' : 'lose');
     const seats = this.s.seats;
     const w = seats[r.winner];
     const mine = r.winner === this.s.mySeat;
@@ -174,7 +199,7 @@ class GoStopView {
     setTimeout(async () => {
       const v = await UI.modal({
         title: mine ? '승리!' : '패배', body, cls: 'result',
-        buttons: [{ label: '로비로', value: 'lobby' }, { label: '다시 매칭', value: 'again', primary: true }],
+        buttons: [{ label: '로비로', value: 'lobby' }, { label: this.info.code ? '친구 방에서 한 판 더' : '다시 매칭', value: 'again', primary: true }],
       });
       if (v === 'again') this.app.requeue(); else this.app.leaveRoom(false);
     }, 600);
@@ -227,6 +252,7 @@ class GoStopView {
 
   seatEl(p, seat, mine) {
     const d = document.createElement('div');
+    d.dataset.seat = seat;
     d.className = 'seat' + (this.s.turn === seat && !this.s.over ? ' turn' : '') + (mine ? ' me' : '') + (p.online ? '' : ' away');
     const tags = [];
     if (p.go) tags.push(`${p.go}고`);
@@ -259,5 +285,5 @@ class GoStopView {
     return d;
   }
 
-  destroy() { this.stopTimer(); UI.closeAll(); }
+  destroy() { this.stopTimer(); UI.closeAll(); Chat.detach(); }
 }

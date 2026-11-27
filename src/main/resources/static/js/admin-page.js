@@ -193,6 +193,7 @@ const Ad = {
         </div>
         <div class="ad-d-money"><small>머니</small><b>${fmt(x.money)}<span>냥</span></b></div>
         <table class="ad-d-rec">${line('맞고', st.matgo)}${line('고스톱', st.gostop)}${line('섯다', st.seotda)}</table>
+        <div class="ad-d-row"><button class="btn-ghost small" data-h="1">📜 최근 판 기록 보기</button></div>
         ${x.busy ? '<p class="ad-note">지금 게임 중이거나 매칭 중이라 머니와 닉네임은 바꿀 수 없습니다.</p>' : ''}
         <div class="ad-d-group">
           <h4>머니</h4>
@@ -224,6 +225,12 @@ const Ad = {
             ${x.guest ? '' : `<button class="btn-ghost small" data-a="admin">${x.admin ? '관리자 해제' : '관리자로 지정'}</button>`}
           </div>
         </div>`}`;
+      body.querySelector('[data-h]').onclick = async () => {
+        try {
+          const h = await API.get(`/api/admin/users/${x.id}/history`);
+          UI.modal({ title: `${x.nickname} 님 최근 판 기록`, body: History.html(h), cls: 'wide hist-modal', buttons: [{ label: '닫기', value: 1, primary: true }] });
+        } catch (e) { this.fail(e); }
+      };
       body.querySelectorAll('[data-a]').forEach(b => {
         b.onclick = async () => {
           const nx = await this.userAction(b.dataset.a, x);
@@ -323,7 +330,7 @@ const Ad = {
       r.queues.forEach(k => {
         const d = document.createElement('div');
         d.className = 'ad-queue';
-        d.innerHTML = `<b>${esc(k.game)}</b><span>${fmt(k.stake)}냥 · ${k.size}인</span>
+        d.innerHTML = `<b>${esc(k.game)}</b>${k.code ? `<span class="tag">친구 방 ${esc(k.code)}</span>` : ''}<span>${fmt(k.stake)}냥 · ${k.size}인</span>
           <span class="ad-q-people">${k.people.map(p => `${esc(p.name)} <small>${p.waited}초</small>`).join(', ')}</span>`;
         q.append(d);
       });
@@ -334,7 +341,7 @@ const Ad = {
         const d = document.createElement('article');
         d.className = 'ad-room';
         d.innerHTML = `
-          <header><b>${esc(room.game)}</b><span>${fmt(room.stake)}냥</span><small>방 ${esc(room.id)} · ${fmtAgo(r.now - room.createdAt)} 전 시작</small></header>
+          <header><b>${esc(room.game)}</b>${room.code ? `<span class="tag">친구 방 ${esc(room.code)}</span>` : ''}<span>${fmt(room.stake)}냥</span><small>방 ${esc(room.id)} · ${fmtAgo(r.now - room.createdAt)} 전 시작</small></header>
           <ul>${room.seats.map(s => `
             <li class="${s.ai ? 'ai' : 'human'}${s.online ? '' : ' away'}">
               <span class="av">${s.avatar}</span>

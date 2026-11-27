@@ -8,6 +8,7 @@ import com.hwatubang.game.Player;
 import com.hwatubang.game.Room;
 import com.hwatubang.game.RoomHost;
 import com.hwatubang.game.SeotdaRoom;
+import com.hwatubang.record.RecordService;
 import com.hwatubang.user.User;
 import com.hwatubang.user.UserService;
 import jakarta.annotation.PostConstruct;
@@ -17,11 +18,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 매칭 대기열. 같은 게임·판돈·인원을 고른 사람끼리 묶는다.
  * 인원이 다 차면 바로 시작하고, 가장 오래 기다린 사람이 fill-delay 초를 넘기면 빈자리를 AI로 채운다.
+ * 친구 방: 방 코드를 아는 사람끼리 모이고, 방장이 시작하거나 자리가 다 차면 시작한다.
  */
 @Service
 public class MatchService implements RoomHost {
@@ -44,17 +48,52 @@ public class MatchService implements RoomHost {
         final User user;
         final Conn conn;
         final Key key;
+        /** 친구 방 코드. 일반 매칭이면 null */
+        final String code;
         final long since = System.currentTimeMillis();
 
-        Waiting(User user, Conn conn, Key key) {
+        Waiting(User user, Conn conn, Key key, String code) {
             this.user = user;
             this.conn = conn;
             this.key = key;
+            this.code = code;
+        }
+    }
+
+    /** 친구 방 대기실 */
+    private static final class FriendLobby {
+        final String code;
+        final Key key;
+        Long hostId;
+        final List<Waiting> members = new ArrayList<>();
+
+        FriendLobby(String code, Key key, Long hostId) {
+            this.code = code;
+            this.key = key;
+            this.hostId = hostId;
+        }
+    }
+
+    /** 시작한 친구 방 코드를 잠시 기억해 두고, '한 판 더'를 누르면 같은 코드로 다시 모이게 한다 */
+    private record Recent(Key key, long until) {}
+
+    /** 헷갈리는 글자(0·O, 1·I)를 뺀 코드 글자 */
+    private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private static final long RECENT_MS = 60 * 60 * 1000;
+    private static final SecureRandom RND = new SecureRandom();
+
+    /** 사용자에게 보일 문장을 담은 거절 */
+    private static final class Refuse extends RuntimeException {
+        Refuse(String msg) {
+            super(msg, null, false, false);
         }
     }
 
     private final UserService users;
+    private final RecordService records;
     private final Map<Key, List<Waiting>> queues = new LinkedHashMap<>();
+    private final Map<String, FriendLobby> lobbies = new HashMap<>();
+    private final Map<String, Recent> recent = new HashMap<>();
     private final Map<Long, Waiting> waitingByUser = new HashMap<>();
     private final Map<Long, Room> roomByUser = new ConcurrentHashMap<>();
     private final Set<Room> rooms = ConcurrentHashMap.newKeySet();
@@ -63,8 +102,9 @@ public class MatchService implements RoomHost {
     @Value("${hwatu.match.fill-delay-seconds:8}")
     private int fillDelay;
 
-    public MatchService(UserService users) {
+    public MatchService(UserService users, RecordService records) {
         this.users = users;
+        this.records = records;
     }
 
     @PostConstruct
@@ -111,17 +151,27 @@ public class MatchService implements RoomHost {
                 }).toList();
     }
 
-    /** 관리자 화면: 매칭 대기열 */
+    /** 관리자 화면: 매칭 대기열과 친구 방 대기실 */
     public synchronized List<Map<String, Object>> queuesInfo() {
         List<Map<String, Object>> out = new ArrayList<>();
         long now = System.currentTimeMillis();
         queues.forEach((k, list) -> {
             if (list.isEmpty()) return;
-            out.add(Map.of("game", k.type().title, "stake", k.stake(), "size", k.size(),
-                    "people", list.stream().map(w -> Map.of("name", w.user.nickname, "userId", w.user.id,
-                            "waited", (now - w.since) / 1000)).toList()));
+            out.add(queueInfo(k, null, list, now));
         });
+        lobbies.values().forEach(l -> out.add(queueInfo(l.key, l.code, l.members, now)));
         return out;
+    }
+
+    private static Map<String, Object> queueInfo(Key k, String code, List<Waiting> list, long now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("game", k.type().title);
+        m.put("stake", k.stake());
+        m.put("size", k.size());
+        m.put("code", code);
+        m.put("people", list.stream().map(w -> Map.of("name", w.user.nickname, "userId", w.user.id,
+                "waited", (now - w.since) / 1000)).toList());
+        return m;
     }
 
     public long roomCount() {
@@ -132,37 +182,57 @@ public class MatchService implements RoomHost {
         return waitingByUser.size();
     }
 
-    /* ---------- 대기열 ---------- */
+    /* ---------- 공통 확인 ---------- */
 
-    /** 대기열에 넣는다. 문제가 있으면 사용자에게 보일 문장을 돌려준다 */
-    public synchronized String join(Long userId, Conn conn, String game, long stake, int size) {
+    private static Key keyOf(String game, long stake, int size) {
         GameType type = GameType.of(game);
-        if (type == null) return "알 수 없는 게임입니다.";
-        if (!STAKES.contains(stake)) return "판돈을 다시 골라 주세요.";
+        if (type == null) throw new Refuse("알 수 없는 게임입니다.");
+        if (!STAKES.contains(stake)) throw new Refuse("판돈을 다시 골라 주세요.");
         size = switch (type) {
             case MATGO -> 2;
             case GOSTOP -> 3;
             case SEOTDA -> Math.max(2, Math.min(5, size));
         };
-        if (roomOf(userId) != null) return "이미 게임 중입니다.";
+        return new Key(type, stake, size);
+    }
+
+    /** 이 사람이 이 판에 들어갈 수 있는지 확인하고 최신 정보를 돌려준다 */
+    private User eligible(Long userId, Key key) {
+        if (roomOf(userId) != null) throw new Refuse("이미 게임 중입니다.");
         User u = users.find(userId).orElse(null);
-        if (u == null) return "로그인이 필요합니다.";
-        long need = type.need(stake);
-        if (u.money < need) return "이 판돈으로 하려면 최소 " + String.format("%,d", need) + "냥이 필요합니다.";
-        cancel(userId);
-        Key key = new Key(type, stake, size);
-        Waiting w = new Waiting(u, conn, key);
-        queues.computeIfAbsent(key, k -> new ArrayList<>()).add(w);
-        waitingByUser.put(userId, w);
-        List<Waiting> q = queues.get(key);
-        if (q.size() >= size) startRoom(key, new ArrayList<>(q.subList(0, size)));
-        else broadcastQueue(key);
-        return null;
+        if (u == null) throw new Refuse("로그인이 필요합니다.");
+        long need = key.type().need(key.stake());
+        if (u.money < need) throw new Refuse("이 판돈으로 하려면 최소 " + String.format("%,d", need) + "냥이 필요합니다.");
+        return u;
+    }
+
+    /* ---------- 대기열 ---------- */
+
+    /** 대기열에 넣는다. 문제가 있으면 사용자에게 보일 문장을 돌려준다 */
+    public synchronized String join(Long userId, Conn conn, String game, long stake, int size) {
+        try {
+            Key key = keyOf(game, stake, size);
+            User u = eligible(userId, key);
+            cancel(userId);
+            Waiting w = new Waiting(u, conn, key, null);
+            queues.computeIfAbsent(key, k -> new ArrayList<>()).add(w);
+            waitingByUser.put(userId, w);
+            List<Waiting> q = queues.get(key);
+            if (q.size() >= key.size()) startRoom(key, new ArrayList<>(q.subList(0, key.size())), null);
+            else broadcastQueue(key);
+            return null;
+        } catch (Refuse e) {
+            return e.getMessage();
+        }
     }
 
     public synchronized void cancel(Long userId) {
         Waiting w = waitingByUser.remove(userId);
         if (w == null) return;
+        if (w.code != null) {
+            leaveLobby(w);
+            return;
+        }
         List<Waiting> q = queues.get(w.key);
         if (q != null) {
             q.remove(w);
@@ -186,9 +256,16 @@ public class MatchService implements RoomHost {
                 continue;
             }
             long waited = (now - q.get(0).since) / 1000;
-            if (waited >= fillDelay) startRoom(key, new ArrayList<>(q.subList(0, Math.min(key.size(), q.size()))));
+            if (waited >= fillDelay) startRoom(key, new ArrayList<>(q.subList(0, Math.min(key.size(), q.size()))), null);
             else broadcastQueue(key);
         }
+        // 친구 방: 연결이 끊긴 사람을 빼고, 오래된 코드는 잊는다
+        for (FriendLobby l : List.copyOf(lobbies.values())) {
+            for (Waiting w : List.copyOf(l.members)) {
+                if (!w.conn.isOpen() && waitingByUser.get(w.user.id) == w) cancel(w.user.id);
+            }
+        }
+        recent.values().removeIf(r -> r.until() < now);
     }
 
     private void broadcastQueue(Key key) {
@@ -211,11 +288,122 @@ public class MatchService implements RoomHost {
         }
     }
 
-    private void startRoom(Key key, List<Waiting> ws) {
-        List<Waiting> q = queues.get(key);
-        if (q != null) {
-            q.removeAll(ws);
-            if (q.isEmpty()) queues.remove(key);
+    /* ---------- 친구 방 ---------- */
+
+    private String newCode() {
+        while (true) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 5; i++) b.append(CODE_CHARS.charAt(RND.nextInt(CODE_CHARS.length())));
+            String c = b.toString();
+            if (!lobbies.containsKey(c) && !recent.containsKey(c)) return c;
+        }
+    }
+
+    /** 친구 방을 만든다. 만든 사람이 방장 */
+    public synchronized String createFriend(Long userId, Conn conn, String game, long stake, int size) {
+        try {
+            Key key = keyOf(game, stake, size);
+            User u = eligible(userId, key);
+            cancel(userId);
+            FriendLobby l = new FriendLobby(newCode(), key, userId);
+            lobbies.put(l.code, l);
+            addToLobby(l, u, conn);
+            return null;
+        } catch (Refuse e) {
+            return e.getMessage();
+        }
+    }
+
+    /** 방 코드로 들어간다. 이미 시작한 방이면 같은 코드로 새 대기실을 연다 ('한 판 더') */
+    public synchronized String joinFriend(Long userId, Conn conn, String rawCode) {
+        try {
+            String code = rawCode == null ? "" : rawCode.strip().toUpperCase(Locale.ROOT);
+            Waiting cur = waitingByUser.get(userId);
+            FriendLobby l = lobbies.get(code);
+            if (l != null && cur != null && code.equals(cur.code)) {
+                broadcastLobby(l);
+                return null;
+            }
+            if (l == null) {
+                Recent r = recent.get(code);
+                if (r == null || r.until() < System.currentTimeMillis())
+                    throw new Refuse("없는 방 코드입니다. 코드를 다시 확인해 주세요.");
+                l = new FriendLobby(code, r.key(), userId);
+            }
+            if (l.members.size() >= l.key.size()) throw new Refuse("방이 꽉 찼습니다.");
+            User u = eligible(userId, l.key);
+            cancel(userId);
+            lobbies.put(l.code, l);
+            addToLobby(l, u, conn);
+            return null;
+        } catch (Refuse e) {
+            return e.getMessage();
+        }
+    }
+
+    /** 방장이 지금 시작한다 (빈자리는 AI) */
+    public synchronized String startFriend(Long userId) {
+        Waiting w = waitingByUser.get(userId);
+        FriendLobby l = w == null || w.code == null ? null : lobbies.get(w.code);
+        if (l == null) return "친구 방에 들어가 있지 않습니다.";
+        if (!userId.equals(l.hostId)) return "방장만 시작할 수 있습니다.";
+        startLobby(l);
+        return null;
+    }
+
+    private void addToLobby(FriendLobby l, User u, Conn conn) {
+        Waiting w = new Waiting(u, conn, l.key, l.code);
+        l.members.add(w);
+        waitingByUser.put(u.id, w);
+        if (l.members.size() >= l.key.size()) startLobby(l);
+        else broadcastLobby(l);
+    }
+
+    private void leaveLobby(Waiting w) {
+        FriendLobby l = lobbies.get(w.code);
+        if (l == null) return;
+        l.members.remove(w);
+        if (l.members.isEmpty()) {
+            lobbies.remove(l.code);
+            return;
+        }
+        if (w.user.id.equals(l.hostId)) l.hostId = l.members.get(0).user.id;
+        broadcastLobby(l);
+    }
+
+    private void startLobby(FriendLobby l) {
+        lobbies.remove(l.code);
+        recent.put(l.code, new Recent(l.key, System.currentTimeMillis() + RECENT_MS));
+        startRoom(l.key, new ArrayList<>(l.members), l.code);
+    }
+
+    private void broadcastLobby(FriendLobby l) {
+        List<Map<String, Object>> people = l.members.stream()
+                .map(w -> Map.<String, Object>of("name", w.user.nickname, "avatar", w.user.avatar, "money", w.user.money,
+                        "host", w.user.id.equals(l.hostId)))
+                .toList();
+        for (Waiting w : l.members) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("t", "friend");
+            m.put("code", l.code);
+            m.put("game", l.key.type().code);
+            m.put("stake", l.key.stake());
+            m.put("size", l.key.size());
+            m.put("people", people);
+            m.put("host", w.user.id.equals(l.hostId));
+            w.conn.send(m);
+        }
+    }
+
+    /* ---------- 방 시작 ---------- */
+
+    private void startRoom(Key key, List<Waiting> ws, String code) {
+        if (code == null) {
+            List<Waiting> q = queues.get(key);
+            if (q != null) {
+                q.removeAll(ws);
+                if (q.isEmpty()) queues.remove(key);
+            }
         }
         List<Player> players = new ArrayList<>();
         Set<String> used = new HashSet<>();
@@ -229,13 +417,15 @@ public class MatchService implements RoomHost {
         Room room = key.type() == GameType.SEOTDA
                 ? new SeotdaRoom(key.stake(), players, this)
                 : new GoStopRoom(key.type(), key.stake(), players, this);
+        room.code = code;
         rooms.add(room);
         for (Player p : players) {
             if (p.ai) continue;
             roomByUser.put(p.userId, room);
             p.conn.send(room.matchedMsg(p));
         }
-        log.info("room {} started: {} stake={} humans={}", room.id, key.type(), key.stake(), ws.size());
+        log.info("room {} started: {} stake={} humans={}{}", room.id, key.type(), key.stake(), ws.size(),
+                code != null ? " (friend room)" : "");
         room.start();
     }
 
@@ -253,15 +443,20 @@ public class MatchService implements RoomHost {
     /* ---------- RoomHost ---------- */
 
     @Override
-    public void persist(Player p, GameType type, Boolean win) {
+    public void persist(Player p, Room room, boolean win, String note) {
         if (p.ai || p.userId == null) return;
         long delta = p.money - p.savedMoney;
         p.savedMoney = p.money;
         try {
             users.addMoney(p.userId, delta);
-            if (win != null) users.record(p.userId, type, win);
+            users.record(p.userId, room.type, win);
         } catch (Exception e) {
             log.error("persist failed for user {}", p.userId, e);
+        }
+        try {
+            records.add(p.userId, room.type.code, room.stake, delta, p.money, win, room.code != null, note, room.othersOf(p));
+        } catch (Exception e) {
+            log.warn("game record failed for user {}", p.userId, e);
         }
         Conn c = p.conn;
         if (c != null) users.find(p.userId).ifPresent(u -> c.send(Map.of("t", "money", "money", u.money)));
