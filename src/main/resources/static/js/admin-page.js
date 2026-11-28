@@ -78,13 +78,32 @@ const Ad = {
     document.querySelectorAll('.ad-nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== tab; });
     clearInterval(this.timer);
-    if (tab === 'dash') { this.loadDash(); this.timer = setInterval(() => this.loadDash(), 5000); }
+    if (tab === 'dash') { this.loadDash(); this.loadBackups(); this.timer = setInterval(() => this.loadDash(), 5000); }
     if (tab === 'users') this.loadUsers();
     if (tab === 'rooms') { this.loadRooms(); this.timer = setInterval(() => this.loadRooms(), 3000); }
     if (tab === 'notice') $('#ad-notice-text').focus();
   },
 
   /* ───────── 대시보드 ───────── */
+  async loadBackups() {
+    try {
+      const r = await API.get('/api/admin/backups');
+      $('#ad-backup-keep').textContent = r.keep;
+      $('#ad-backups').innerHTML = r.items.length
+        ? r.items.map(b => `<li><b>${esc(b.name)}</b><span>${(b.bytes / 1048576).toFixed(2)}MB</span><small>${new Date(b.at).toLocaleString('ko-KR')}</small></li>`).join('')
+        : '<li class="ad-empty">아직 백업이 없습니다</li>';
+    } catch (e) { this.fail(e); }
+    const btn = $('#ad-backup-now');
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        const b = await API.post('/api/admin/backups');
+        UI.toast(`백업했습니다: ${b.name}`);
+        this.loadBackups();
+      } catch (e) { this.fail(e); } finally { btn.disabled = false; }
+    };
+  },
+
   async loadDash() {
     try {
       const [s, r, rich] = await Promise.all([

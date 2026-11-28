@@ -38,7 +38,7 @@ class SeotdaView {
     <div class="sd">
       <div class="topbar">
         <button class="btn-ghost" data-act="exit">← 나가기</button>
-        <div class="tb-title">섯다<small>기본 판돈 ${fmt(this.info.stake)}냥 · ${this.info.seats.length}인 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
+        <div class="tb-title">섯다<small>${this.info.spectator ? '👀 관전 중 · ' : ''}기본 판돈 ${fmt(this.info.stake)}냥 · ${this.info.seats.length}인 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
         <div class="tb-right"><div class="tb-mult"></div><span class="tb-tools"></span></div>
       </div>
       <div class="sd-opps"></div>
@@ -67,6 +67,7 @@ class SeotdaView {
   sound(a, b) {
     const cards = x => x.seats.reduce((n, p) => n + p.cards.length, 0);
     if (!a.over && b.over) {
+      if (b.spectator) { Sfx.play('take'); return; }
       const me = b.seats[b.mySeat];
       if (me.won) Sfx.play('win');
       else if (!me.sitout) Sfx.play('lose');
@@ -237,10 +238,12 @@ class SeotdaView {
     for (let k = 1; k < n; k++) opp.append(this.seatEl(s.seats[(s.mySeat + k) % n], (s.mySeat + k) % n));
     const me = this.$('.sd-me');
     me.innerHTML = '';
-    me.append(this.seatEl(s.seats[s.mySeat], s.mySeat, true));
+    me.append(this.seatEl(s.seats[s.mySeat], s.mySeat, !s.spectator));
+    this.$('.sd-actions').hidden = !!s.spectator;
+    this.$('.tb-mult').textContent = s.watchers ? `👀 ${s.watchers}` : '';
     this.$('.potv').textContent = fmt(s.pot);
     let msg = s.msg;
-    if (s.over && s.myDelta != null) msg += ` · 내 머니 ${s.myDelta >= 0 ? '+' : ''}${fmt(s.myDelta)}냥`;
+    if (s.over && s.myDelta != null && !s.spectator) msg += ` · 내 머니 ${s.myDelta >= 0 ? '+' : ''}${fmt(s.myDelta)}냥`;
     if (this.prompt) msg = '베팅하세요' + (this.prompt.callAmt ? ` · 콜하려면 ${fmt(this.prompt.callAmt)}냥` : '');
     this.$('.sd-msg').textContent = msg;
   }
@@ -255,7 +258,7 @@ class SeotdaView {
       ${p.lastAct ? `<span class="bubble${p.lastAct.startsWith('다이') ? ' die' : ''}">${esc(p.lastAct)}</span>` : ''}
       ${p.won ? '<span class="wonmark">승</span>' : ''}
       <div class="pinfo"><span class="av">${p.avatar}</span>
-        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움'}</small><em class="wr">${winRateText(p)}</em></div></div>
+        <div class="pn"><b>${esc(p.name)} ${who}</b>${p.title ? `<em class="ptitle">${esc(p.title)}</em>` : ''}<small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움'}</small><em class="wr">${winRateText(p)}</em></div></div>
       <div class="sd-cards"></div>
       <div class="hname">${p.hand ? esc(p.hand) : (p.folded && !p.sitout ? '다이' : '&nbsp;')}</div>`;
     const cs = d.querySelector('.sd-cards');

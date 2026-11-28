@@ -188,3 +188,10 @@ body.ad { min-height: 100%; }
 .ad-deal li { display: grid; grid-template-columns: minmax(0, 10em) minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .ad-deal li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-deal li small { color: var(--muted); }
+
+/* DB 백업 */
+.ad-backup { margin-top: 16px; }
+.ad-backup h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ad-backups { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.ad-backups li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .18); font-variant-numeric: tabular-nums; }
+.ad-backups small { color: var(--muted); }

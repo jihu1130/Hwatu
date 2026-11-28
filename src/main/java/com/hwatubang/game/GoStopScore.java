@@ -6,7 +6,15 @@ import java.util.List;
 public record GoStopScore(int total, int gw, int gc, int yc, int tc, int piCount, boolean gukPi,
                           int yeol, int godori, int tti, int hong, int cheong, int cho, int pi) {
 
+    /** 국진은 열끗·쌍피 중 점수가 높은 쪽으로 계산 */
     public static GoStopScore of(List<Card> cards) {
+        return of(cards, null);
+    }
+
+    /**
+     * @param gukPi 9월 국진을 쌍피로 쓸지 (true 쌍피, false 열끗, null 유리한 쪽 자동)
+     */
+    public static GoStopScore of(List<Card> cards, Boolean gukPi) {
         List<Card> g = cards.stream().filter(c -> c.type() == 'G').toList();
         List<Card> y = cards.stream().filter(c -> c.type() == 'Y').toList();
         List<Card> t = cards.stream().filter(c -> c.type() == 'T').toList();
@@ -21,15 +29,16 @@ public record GoStopScore(int total, int gw, int gc, int yc, int tc, int piCount
         int cho = count(t, "cho") == 3 ? 3 : 0;
         int basePi = p.stream().mapToInt(Card::pv).sum();
         GoStopScore best = null;
-        for (boolean gukPi : hasGuk ? new boolean[]{false, true} : new boolean[]{false}) {
-            List<Card> ys = gukPi ? y.stream().filter(c -> !c.gukjin()).toList() : y;
-            int piCount = basePi + (gukPi ? 2 : 0);
+        boolean[] modes = !hasGuk ? new boolean[]{false} : gukPi == null ? new boolean[]{false, true} : new boolean[]{gukPi};
+        for (boolean asPi : modes) {
+            List<Card> ys = asPi ? y.stream().filter(c -> !c.gukjin()).toList() : y;
+            int piCount = basePi + (asPi ? 2 : 0);
             int yc = ys.size();
             int yeol = yc >= 5 ? yc - 4 : 0;
             int godori = ys.stream().filter(Card::godori).count() == 3 ? 5 : 0;
             int pi = piCount >= 10 ? piCount - 9 : 0;
             int total = gw + yeol + godori + tti + hong + cheong + cho + pi;
-            GoStopScore s = new GoStopScore(total, gw, gc, yc, tc, piCount, gukPi, yeol, godori, tti, hong, cheong, cho, pi);
+            GoStopScore s = new GoStopScore(total, gw, gc, yc, tc, piCount, asPi, yeol, godori, tti, hong, cheong, cho, pi);
             if (best == null || s.total > best.total || (s.total == best.total && s.piCount > best.piCount)) best = s;
         }
         return best;

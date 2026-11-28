@@ -109,12 +109,17 @@ public class GameSocketHandler extends TextWebSocketHandler {
         JsonNode m = om.readTree(message.getPayload());
         switch (m.path("t").asText()) {
             case "queue" -> {
-                String err = match.join(uid, conn, m.path("game").asText(), m.path("stake").asLong(), m.path("size").asInt(2));
+                String err = match.join(uid, conn, m.path("game").asText(), m.path("stake").asLong(), m.path("size").asInt(2),
+                        m.path("ai").asText(null));
                 if (err != null) conn.send(Map.of("t", "error", "text", err, "queue", true));
             }
             case "cancel" -> match.cancel(uid);
             case "friendCreate" -> {
-                String err = match.createFriend(uid, conn, m.path("game").asText(), m.path("stake").asLong(), m.path("size").asInt(2));
+                String err = match.createFriend(uid, conn, m.path("game").asText(), m.path("stake").asLong(), m.path("size").asInt(2),
+                        m.hasNonNull("win") ? m.path("win").asInt() : null,
+                        m.hasNonNull("bak") ? m.path("bak").asBoolean() : null,
+                        m.hasNonNull("gobak") ? m.path("gobak").asBoolean() : null,
+                        m.path("ai").asText(null));
                 if (err != null) conn.send(Map.of("t", "error", "text", err, "queue", true));
             }
             case "friendJoin" -> {
@@ -123,6 +128,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
             }
             case "friendStart" -> {
                 String err = match.startFriend(uid);
+                if (err != null) conn.send(Map.of("t", "error", "text", err));
+            }
+            case "watch" -> {
+                String err = match.watch(uid, conn, m.path("code").asText());
                 if (err != null) conn.send(Map.of("t", "error", "text", err));
             }
             case "chat" -> {
@@ -137,6 +146,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             case "leave" -> {
                 Room r = match.roomOf(uid);
                 if (r != null) r.onLeave(uid);
+                else match.unwatch(uid);
                 users.find(uid).ifPresent(u -> conn.send(Map.of("t", "money", "money", u.money)));
             }
             case "ping" -> conn.send(Map.of("t", "pong"));

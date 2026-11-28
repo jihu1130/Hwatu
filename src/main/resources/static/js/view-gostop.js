@@ -18,7 +18,7 @@ class GoStopView {
     <div class="gs">
       <div class="topbar">
         <button class="btn-ghost" data-act="exit">← 나가기</button>
-        <div class="tb-title">${this.title}<small>점당 ${fmt(this.info.stake)}냥 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
+        <div class="tb-title">${this.title}<small>${this.info.spectator ? '👀 관전 중 · ' : ''}점당 ${fmt(this.info.stake)}냥 · ${this.info.code ? `친구 방 ${esc(this.info.code)}` : '온라인'}</small></div>
         <div class="tb-right"><div class="tb-mult"></div><span class="tb-tools"></span></div>
       </div>
       <div class="opps"></div>
@@ -81,6 +81,28 @@ class GoStopView {
     if (p.kind === 'play') this.render();
     else if (p.kind === 'choose') this.askChoose(p);
     else if (p.kind === 'go') this.askGo(p);
+    else if (p.kind === 'gukjin') this.askGukjin(p);
+  }
+
+  /** 국진(9월 열끗)을 열끗으로 쓸지 쌍피로 쓸지 */
+  async askGukjin(p) {
+    const wrap = document.createElement('div');
+    wrap.className = 'guk';
+    const card = HW.el(HW.byId(p.card));
+    const opt = (pi, o) => `<button type="button" class="guk-opt" data-pi="${pi}">
+        <b>${pi ? '쌍피로' : '열끗으로'}</b>
+        <span>점수 <em>${o.total}점</em></span>
+        <small>열끗 ${o.yc}장 · 피 ${o.pi}장</small></button>`;
+    wrap.innerHTML = `<div class="guk-card"></div>
+      <p>9월 국진을 어떻게 쓸까요? 한 번 정하면 이번 판 끝까지 그대로입니다.</p>
+      <div class="guk-opts">${opt(false, p.asY)}${opt(true, p.asP)}</div>
+      <p class="note">시간 안에 고르지 않으면 지금 점수가 더 높은 쪽으로 정합니다.</p>`;
+    wrap.querySelector('.guk-card').append(card);
+    const v = await UI.modal({
+      title: '국진 선택', body: wrap,
+      onMount: (box, close) => wrap.querySelectorAll('.guk-opt').forEach(b => { b.onclick = () => close(b.dataset.pi === 'true'); }),
+    });
+    if (v !== undefined && v !== null && this.prompt === p) this.answer({ pi: v });
   }
 
   onPromptEnd(m) {
@@ -180,7 +202,7 @@ class GoStopView {
     const v = await UI.modal({
       title: `${p.score}점! 고 할까요?`,
       body: `<table class="res-t">${lines}</table>${odds}
-        <p class="note">고: +${next}점${next >= 3 ? `, 점수 ×${2 ** (next - 2)}` : ''}. 그 뒤 상대가 먼저 나면 고박으로 2배를 냅니다.<br>남은 손패 ${p.handLeft}장 · 시간 안에 고르지 않으면 스톱합니다.</p>`,
+        <p class="note">고: +${next}점${next >= 3 ? `, 점수 ×${2 ** (next - 2)}` : ''}. ${p.gobak === false ? '이 방은 고박이 없습니다.' : '그 뒤 상대가 먼저 나면 고박으로 2배를 냅니다.'}<br>남은 손패 ${p.handLeft}장 · 시간 안에 고르지 않으면 스톱합니다.</p>`,
       buttons: [{ label: '스톱', value: false }, { label: `${next}고`, value: true, primary: true }],
     });
     if (v !== undefined && this.prompt === p) this.answer({ go: v });
@@ -190,25 +212,11 @@ class GoStopView {
     this.stopTimer();
     UI.closeAll();
     if (r.nagari) { UI.toast(`나가리! 다음 판은 ${r.mult}배로 곧 시작합니다`, 3500); return; }
-    Sfx.play(r.winner === this.s.mySeat ? 'win' : 'lose');
-    const seats = this.s.seats;
-    const w = seats[r.winner];
-    const mine = r.winner === this.s.mySeat;
-    const delta = r.deltas[this.s.mySeat];
-    const body = `
-      <div class="res-head ${mine ? 'win' : 'lose'}"><span class="av">${w.avatar}</span><div><b>${esc(w.name)}</b> 승리${r.special ? '' : ` · ${r.score}점`}</div></div>
-      <table class="res-t">${r.lines.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}점</td></tr>`).join('')}<tr class="sum"><td>합계</td><td>${r.base}점</td></tr></table>
-      ${r.mults.length ? `<p class="res-m">${r.mults.join(' · ')}</p>` : ''}
-      <table class="res-t pays">${r.pays.map(x => `<tr><td>${seats[x.seat].avatar} ${esc(seats[x.seat].name)} ${x.tags.map(t => `<span class="tag">${t}</span>`).join('')}</td><td>-${fmt(x.amount)}냥</td></tr>`).join('')}
-      <tr class="sum"><td>${w.avatar} ${esc(w.name)}</td><td>+${fmt(r.gain)}냥</td></tr></table>
-      <p class="res-me ${delta >= 0 ? 'up' : 'down'}">내 머니 ${delta >= 0 ? '+' : ''}${fmt(delta)}냥 · 잔액 ${fmt(this.me.money)}냥</p>`;
-    setTimeout(async () => {
-      const v = await UI.modal({
-        title: mine ? '승리!' : '패배', body, cls: 'result',
-        buttons: [{ label: '로비로', value: 'lobby' }, { label: this.info.code ? '친구 방에서 한 판 더' : '다시 매칭', value: 'again', primary: true }],
-      });
-      if (v === 'again') this.app.requeue(); else this.app.leaveRoom(false);
-    }, 600);
+    const mine = !this.s.spectator && r.winner === this.s.mySeat;
+    const w = this.s.seats[r.winner];
+    Sfx.play(mine || this.s.spectator ? 'win' : 'lose');
+    UI.fx(mine ? '승리!' : `${w.name} 승리`, mine ? 'go' : '');
+    setTimeout(() => ScoreShow.open(r, this), 900);
   }
 
   /* ---------- 그리기 ---------- */
@@ -221,7 +229,7 @@ class GoStopView {
     for (let k = 1; k < n; k++) opps.append(this.seatEl(s.seats[(s.mySeat + k) % n], (s.mySeat + k) % n));
     const mine = this.$('.mine');
     mine.innerHTML = '';
-    mine.append(this.seatEl(this.me, s.mySeat, true));
+    mine.append(this.seatEl(this.me, s.mySeat, !s.spectator));
     const deck = this.$('.deck');
     deck.innerHTML = '';
     for (let i = 0; i < Math.min(3, s.deck); i++) deck.append(HW.el(null, { back: true }));
@@ -253,7 +261,18 @@ class GoStopView {
       h.append(e);
     });
     this.$('.msg').textContent = picking ? '낼 패를 고르세요' : s.msg;
-    this.$('.tb-mult').textContent = s.nagari > 1 ? `나가리 ×${s.nagari}` : '';
+    h.hidden = !!s.spectator;
+    this.$('.tb-mult').textContent = [s.nagari > 1 ? `나가리 ×${s.nagari}` : '', s.watchers ? `👀 ${s.watchers}` : ''].filter(Boolean).join(' · ');
+    const sub = this.$('.tb-title small');
+    if (sub && s.rules && !sub.dataset.rules) { sub.dataset.rules = 1; sub.append(` · ${s.rules}`); }
+  }
+
+  /** 직전보다 점수가 올랐으면 +N 표시 (한 번만) */
+  scoreUp(seat, score) {
+    this.lastScore = this.lastScore || {};
+    const was = this.lastScore[seat];
+    this.lastScore[seat] = score;
+    return was !== undefined && score > was ? `<i class="pup">+${score - was}</i>` : '';
   }
 
   seatEl(p, seat, mine) {
@@ -269,23 +288,29 @@ class GoStopView {
     d.innerHTML = `
       <div class="pinfo">
         <span class="av">${p.avatar}</span>
-        <div class="pn"><b>${esc(p.name)} ${who}</b><small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움 (AI 대신)'}</small><em class="wr">${winRateText(p)}</em></div>
+        <div class="pn"><b>${esc(p.name)} ${who}</b>${p.title ? `<em class="ptitle">${esc(p.title)}</em>` : ''}<small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움 (AI 대신)'}</small><em class="wr">${winRateText(p)}</em></div>
         <div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
         ${!mine ? `<div class="ohand" title="손패 ${p.hand}장">${'<i></i>'.repeat(p.hand)}</div>` : ''}
-        <div class="pscore"><b>${p.score}</b><small>점</small></div>
+        <div class="pscore"><b>${p.score}</b><small>점</small>${this.scoreUp(seat, p.score)}</div>
       </div>
       <div class="cap"></div>`;
     const cap = d.querySelector('.cap');
     const fresh = new Set(this.s.fresh);
     const cards = p.captured.map(HW.byId);
     [['G', '광'], ['Y', '열끗'], ['T', '띠'], ['P', '피']].forEach(([t, lab]) => {
-      const cs = cards.filter(c => c.t === t).sort((a, b) => a.m - b.m);
+      const asPi = c => p.gukPi && c.m === 9 && c.t === 'Y';
+      const cs = cards.filter(c => (t === 'P' ? c.t === 'P' || asPi(c) : t === 'Y' ? c.t === 'Y' && !asPi(c) : c.t === t)).sort((a, b) => a.m - b.m);
       const g = document.createElement('div');
       g.className = 'cg cg-' + t;
       const count = t === 'P' ? p.piCount : t === 'Y' ? p.yc : cs.length;
       g.innerHTML = `<span class="cgl">${lab} <b>${count}</b></span><div class="cgc"></div>`;
       const box = g.querySelector('.cgc');
-      cs.forEach(c => { const e = HW.el(c); if (fresh.has(c.id)) e.classList.add('fresh'); box.append(e); });
+      cs.forEach(c => {
+        const e = HW.el(c);
+        if (fresh.has(c.id)) e.classList.add('fresh');
+        if (asPi(c)) { e.classList.add('guk-pi'); e.title = '국진 (쌍피로 씀)'; }
+        box.append(e);
+      });
       cap.append(g);
     });
     return d;

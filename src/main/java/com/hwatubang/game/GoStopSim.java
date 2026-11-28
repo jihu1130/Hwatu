@@ -68,6 +68,7 @@ public final class GoStopSim {
                 s.cap[p.seat] = new ArrayList<>(p.captured);
                 s.lastGo[p.seat] = p == me ? myScore : p.lastGo;
                 s.ppeok[p.seat] = p.ppeok;
+                s.guk[p.seat] = p.gukPi;
             }
             s.floor = new ArrayList<>(floor);
             s.deck = new ArrayList<>(pool.subList(k, pool.size()));
@@ -86,6 +87,7 @@ public final class GoStopSim {
         final ThreadLocalRandom r;
         final List<Card>[] hand, cap;
         final int[] lastGo, ppeok;
+        final Boolean[] guk;
         List<Card> floor, deck;
         Map<Integer, Integer> owner;
         int bombSeq = 1000;
@@ -99,6 +101,7 @@ public final class GoStopSim {
             cap = new List[n];
             lastGo = new int[n];
             ppeok = new int[n];
+            guk = new Boolean[n];
         }
 
         int play(int turn, int me) {
@@ -107,7 +110,7 @@ public final class GoStopSim {
                 if (h.isEmpty()) return NAGARI;
                 turn(turn);
                 if (ppeok[turn] >= 3) return turn == me ? WIN : LOSE;
-                int sc = GoStopScore.of(cap[turn]).total();
+                int sc = GoStopScore.of(cap[turn], guk[turn]).total();
                 if (sc >= winScore && sc > lastGo[turn]) return turn == me ? WIN : LOSE;
                 boolean allEmpty = true;
                 for (List<Card> x : hand) if (!x.isEmpty()) allEmpty = false;

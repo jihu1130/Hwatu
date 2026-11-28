@@ -40,6 +40,8 @@ public class Player {
     public List<Card> captured = new ArrayList<>();
     public int goCount, lastGo, shakes, bombs, ppeok;
     public Set<Integer> shook = new HashSet<>();
+    /** 국진을 쌍피로 쓸지 (true 쌍피, false 열끗, null 아직 안 정함 = 유리한 쪽) */
+    public Boolean gukPi;
 
     // 섯다
     public List<Card> cards = new ArrayList<>();
@@ -59,9 +61,14 @@ public class Player {
         this.savedMoney = money;
     }
 
+    /** 칭호 (예: 👑 38광땡). 없으면 null */
+    public String title;
+
     public static Player human(User u, Conn c) {
         Player p = new Player(u.id, u.nickname, u.avatar, null, false, 0, u.money);
         p.conn = c;
+        var t = com.hwatubang.achv.AchievementService.def(u.title);
+        p.title = t == null ? null : t.icon() + " " + t.name();
         return p;
     }
 
@@ -75,6 +82,7 @@ public class Player {
         captured = new ArrayList<>();
         goCount = lastGo = shakes = bombs = ppeok = 0;
         shook = new HashSet<>();
+        gukPi = null;
     }
 
     public Map<String, Object> brief() {
@@ -92,6 +100,7 @@ public class Player {
         }
         m.put("online", ai || online());
         m.put("left", left);
+        m.put("title", title);
         return m;
     }
 }

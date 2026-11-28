@@ -16,6 +16,7 @@ public class GoStopRoom extends Room {
     private static final long PLAY_MS = 30_000, CHOOSE_MS = 15_000, GO_MS = 20_000;
 
     private final int n, winScore;
+    private final GoStopRules rules;
     private int nagari = 1, starter, turn, bombSeq = 100;
     private List<Card> deck = new ArrayList<>(), floor = new ArrayList<>();
     private final Map<Integer, Integer> ppeokOwner = new HashMap<>();
@@ -25,10 +26,11 @@ public class GoStopRoom extends Room {
 
     private record Act(Card card, boolean bomb, boolean shake) {}
 
-    public GoStopRoom(GameType type, long stake, List<Player> players, RoomHost host) {
+    public GoStopRoom(GameType type, long stake, List<Player> players, RoomHost host, GoStopRules rules) {
         super(type, stake, players, host);
         n = players.size();
-        winScore = n == 2 ? 7 : 3;
+        this.rules = rules != null ? rules : GoStopRules.standard(n);
+        winScore = this.rules.winScore();
         starter = Deck.RND.nextInt(n);
     }
 
@@ -91,7 +93,7 @@ public class GoStopRoom extends Room {
                 finish(p, "삼뻑");
                 return true;
             }
-            int s = GoStopScore.of(p.captured).total();
+            int s = score(p).total();
             if (s >= winScore && s > p.lastGo) {
                 boolean last = p.hand.isEmpty() || deck.isEmpty();
                 boolean go = !last && decideGo(p, s);
@@ -112,6 +114,24 @@ public class GoStopRoom extends Room {
             }
             turn = (turn + 1) % n;
         }
+    }
+
+    /** 이 사람의 점수 (국진을 정했으면 그대로, 아니면 유리한 쪽) */
+    private static GoStopScore score(Player p) {
+        return GoStopScore.of(p.captured, p.gukPi);
+    }
+
+    /** 국진(9월 열끗)을 먹었을 때 열끗으로 쓸지 쌍피로 쓸지 묻는다. 시간이 지나면 지금 유리한 쪽 */
+    private void askGukjin(Player p, Card guk) throws InterruptedException {
+        GoStopScore y = GoStopScore.of(p.captured, false), pi = GoStopScore.of(p.captured, true);
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("card", guk.id());
+        d.put("asY", Map.of("total", y.total(), "yc", y.yc(), "pi", y.piCount()));
+        d.put("asP", Map.of("total", pi.total(), "yc", pi.yc(), "pi", pi.piCount()));
+        broadcastState();
+        JsonNode r = ask(p, "gukjin", d, CHOOSE_MS);
+        p.gukPi = r != null && r.has("pi") ? r.path("pi").asBoolean() : GoStopScore.of(p.captured).gukPi();
+        say(p.name + ": 국진을 " + (p.gukPi ? "쌍피로" : "열끗으로") + " 씁니다");
     }
 
     /* ---------- 입력 ---------- */
@@ -144,12 +164,13 @@ public class GoStopRoom extends Room {
             pause(600);
             return aiGo(p);
         }
-        GoStopScore sc = GoStopScore.of(p.captured);
+        GoStopScore sc = score(p);
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("score", s);
         d.put("goCount", p.goCount);
         d.put("lines", sc.lines());
         d.put("handLeft", p.hand.size());
+        d.put("gobak", rules.gobak());
         try {
             GoStopSim.Odds o = GoStopSim.ifGo(players, p, floor, deck.size(), ppeokOwner, winScore, s);
             if (o != null) d.put("odds", Map.of("win", o.win(), "lose", o.lose(), "nagari", o.nagari(), "runs", o.runs()));
@@ -220,7 +241,7 @@ public class GoStopRoom extends Room {
     }
 
     private boolean aiGo(Player p) {
-        int oppMax = players.stream().filter(x -> x != p).mapToInt(x -> GoStopScore.of(x.captured).total()).max().orElse(0);
+        int oppMax = players.stream().filter(x -> x != p).mapToInt(x -> score(x).total()).max().orElse(0);
         int left = p.hand.size();
         if ("초보".equals(p.level)) return Deck.RND.nextDouble() < 0.55;
         boolean go = left >= 2 && oppMax <= winScore - (n == 2 ? 3 : 2);
@@ -347,7 +368,7 @@ public class GoStopRoom extends Room {
             fxs.add("쓸!");
         }
         for (String t : fxs) fx(t);
-        GoStopScore was = GoStopScore.of(p.captured);
+        GoStopScore was = score(p);
         p.captured.addAll(take);
         fresh = new HashSet<>();
         take.forEach(x -> fresh.add(x.id()));
@@ -367,7 +388,9 @@ public class GoStopRoom extends Room {
             if (got > 0) say(p.name + ": 피 " + got + "장을 뺏어왔습니다");
         }
         broadcastState();
-        announceCombos(p, was, GoStopScore.of(p.captured));
+        Card guk = take.stream().filter(Card::gukjin).findFirst().orElse(null);
+        if (guk != null && !p.ai && p.gukPi == null) askGukjin(p, guk);
+        announceCombos(p, was, score(p));
         pause(420);
     }
 
@@ -438,7 +461,7 @@ public class GoStopRoom extends Room {
 
     private void finish(Player w, String special) {
         over = true;
-        GoStopScore sw = GoStopScore.of(w.captured);
+        GoStopScore sw = score(w);
         List<List<Object>> lines = new ArrayList<>();
         long base;
         if (special != null) {
@@ -469,7 +492,7 @@ public class GoStopRoom extends Room {
                 mult *= 1L << w.bombs;
                 mults.add("폭탄 ×" + (1L << w.bombs));
             }
-            if (sw.yc() >= 7) {
+            if (rules.bak() && sw.yc() >= 7) {
                 mult *= 2;
                 mults.add("멍박 ×2");
             }
@@ -478,18 +501,18 @@ public class GoStopRoom extends Room {
         for (Player l : players) {
             if (l == w) continue;
             Pay pay = new Pay(l);
-            GoStopScore sl = GoStopScore.of(l.captured);
+            GoStopScore sl = score(l);
             long lm = mult;
             if (special == null) {
-                if (sw.pi() > 0 && sl.piCount() > 0 && sl.piCount() < 6) {
+                if (rules.bak() && sw.pi() > 0 && sl.piCount() > 0 && sl.piCount() < 6) {
                     lm *= 2;
                     pay.tags.add("피박");
                 }
-                if (sw.gw() > 0 && sl.gc() == 0) {
+                if (rules.bak() && sw.gw() > 0 && sl.gc() == 0) {
                     lm *= 2;
                     pay.tags.add("광박");
                 }
-                if (l.goCount > 0) {
+                if (rules.gobak() && l.goCount > 0) {
                     pay.tags.add("고박");
                     if (n == 2) lm *= 2;
                 }
@@ -497,7 +520,7 @@ public class GoStopRoom extends Room {
             pay.amt = base * lm * stake;
             pays.add(pay);
         }
-        if (n == 3 && special == null) {
+        if (n == 3 && special == null && rules.gobak()) {
             Pay gb = pays.stream().filter(x -> x.l.goCount > 0).findFirst().orElse(null);
             if (gb != null) {
                 long total = pays.stream().mapToLong(x -> x.amt).sum();
@@ -524,7 +547,15 @@ public class GoStopRoom extends Room {
                 : base + "점" + (mults.isEmpty() ? "" : " · " + String.join(" · ", mults));
         for (Player p : players) {
             if (p.ai) continue;
-            if (p == w) host.persist(p, this, true, winNote);
+            if (p == w) {
+                java.util.Set<String> feats = new HashSet<>();
+                if (special != null && special.startsWith("총통")) feats.add("chongtong");
+                if ("삼뻑".equals(special)) feats.add("samppeok");
+                if (special == null && sw.gc() == 5) feats.add("ogwang");
+                if (special == null && w.goCount >= 3) feats.add("go3");
+                if (pays.stream().anyMatch(x -> x.tags.contains("피박") && x.tags.contains("광박"))) feats.add("bak");
+                host.persist(p, this, true, winNote, feats);
+            }
             else {
                 Pay mine = pays.stream().filter(x -> x.l == p).findFirst().orElse(null);
                 String tags = mine == null || mine.tags.isEmpty() ? "" : " · " + String.join(" · ", mine.tags);
@@ -557,6 +588,7 @@ public class GoStopRoom extends Room {
         v.put("game", type.code);
         v.put("n", n);
         v.put("winScore", winScore);
+        v.put("rules", rules.isStandard(n) ? null : rules.summary());
         v.put("stake", stake);
         v.put("nagari", nagari);
         v.put("turn", turn);
@@ -566,12 +598,15 @@ public class GoStopRoom extends Room {
         v.put("fresh", List.copyOf(fresh));
         v.put("ppeok", List.copyOf(ppeokOwner.keySet()));
         v.put("msg", msg);
-        v.put("mySeat", me.seat);
-        v.put("myHand", ids(List.copyOf(me.hand)));
+        // me == null: 관전 (손패를 보여 주지 않는다)
+        v.put("mySeat", me == null ? 0 : me.seat);
+        v.put("myHand", me == null ? List.of() : ids(List.copyOf(me.hand)));
+        v.put("spectator", me == null);
+        v.put("watchers", watchers());
         List<Map<String, Object>> seats = new ArrayList<>();
         for (Player p : List.copyOf(players)) {
             List<Card> cap = List.copyOf(p.captured);
-            GoStopScore s = GoStopScore.of(cap);
+            GoStopScore s = GoStopScore.of(cap, p.gukPi);
             Map<String, Object> m = p.brief();
             m.put("hand", p.hand.size());
             m.put("captured", ids(cap));
@@ -582,6 +617,7 @@ public class GoStopRoom extends Room {
             m.put("shakes", p.shakes);
             m.put("bombs", p.bombs);
             m.put("ppeok", p.ppeok);
+            m.put("gukPi", s.gukPi());
             seats.add(m);
         }
         v.put("seats", seats);

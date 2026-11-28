@@ -75,6 +75,40 @@ public abstract class Room implements Runnable {
     /** 친구 방 코드. 일반 매칭으로 만든 방이면 null */
     public volatile String code;
 
+    /** 관전하는 사람들의 연결 (손패는 보이지 않는다) */
+    private final java.util.Set<Conn> spectators = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public int watchers() {
+        spectators.removeIf(c -> !c.isOpen());
+        return spectators.size();
+    }
+
+    /** 관전 시작: 방 정보와 지금 상태를 보낸다 */
+    public void addSpectator(Conn c) {
+        spectators.add(c);
+        Map<String, Object> m = matchedMsg(null);
+        m.put("spectator", true);
+        c.send(m);
+        for (int i = 0; i < 3; i++) {
+            try {
+                c.send(Map.of("t", "state", "s", view(null)));
+                break;
+            } catch (RuntimeException e) {
+                // 게임 스레드가 상태를 바꾸는 중이면 한 번 더
+            }
+        }
+    }
+
+    public void removeSpectator(Conn c) {
+        spectators.remove(c);
+    }
+
+    /** 방이 닫힐 때 관전하던 사람에게 알린다 */
+    public void endSpectators() {
+        for (Conn c : spectators) c.send(Map.of("t", "watchEnd", "text", "게임이 끝나 방이 닫혔습니다."));
+        spectators.clear();
+    }
+
     /** 이 사람을 뺀 나머지 자리 이름 (최근 판 기록용) */
     public String othersOf(Player me) {
         return players.stream().filter(p -> p != me).map(p -> p.name + (p.ai ? "(AI)" : ""))
@@ -125,6 +159,7 @@ public abstract class Room implements Runnable {
 
     protected void broadcast(Object m) {
         for (Player p : List.copyOf(players)) send(p, m);
+        for (Conn c : spectators) c.send(m);
     }
 
     protected void say(String text) {
@@ -140,6 +175,12 @@ public abstract class Room implements Runnable {
 
     protected void broadcastState() {
         for (Player p : List.copyOf(players)) if (p.online()) sendState(p);
+        if (!spectators.isEmpty()) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("t", "state");
+            m.put("s", view(null));
+            for (Conn c : spectators) c.send(m);
+        }
     }
 
     protected void fx(String text) throws InterruptedException {
@@ -164,7 +205,7 @@ public abstract class Room implements Runnable {
         m.put("game", type.code);
         m.put("stake", stake);
         if (code != null) m.put("code", code);
-        m.put("mySeat", p.seat);
+        m.put("mySeat", p == null ? 0 : p.seat);
         m.put("seats", players.stream().map(Player::brief).toList());
         return m;
     }

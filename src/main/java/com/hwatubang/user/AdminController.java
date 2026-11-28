@@ -1,6 +1,7 @@
 package com.hwatubang.user;
 
 import com.hwatubang.match.MatchService;
+import com.hwatubang.ops.BackupService;
 import com.hwatubang.record.RecordService;
 import com.hwatubang.ws.GameSocketHandler;
 import jakarta.servlet.http.HttpSession;
@@ -28,13 +29,30 @@ public class AdminController {
     private final MatchService match;
     private final GameSocketHandler sockets;
     private final RecordService records;
+    private final BackupService backups;
     private final Instant startedAt = Instant.now();
 
-    public AdminController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records) {
+    public AdminController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records,
+                           BackupService backups) {
         this.users = users;
         this.match = match;
         this.sockets = sockets;
         this.records = records;
+        this.backups = backups;
+    }
+
+    /* ── DB 백업 ── */
+
+    @GetMapping("/backups")
+    public Map<String, Object> backups(HttpSession session) throws java.io.IOException {
+        admin(session);
+        return Map.of("items", backups.list(), "keep", backups.keep());
+    }
+
+    @PostMapping("/backups")
+    public Map<String, Object> backupNow(HttpSession session) throws java.io.IOException {
+        admin(session);
+        return backups.backupNow();
     }
 
     private User admin(HttpSession session) {

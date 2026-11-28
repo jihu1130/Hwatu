@@ -8,7 +8,11 @@ public interface RoomHost {
      * 판이 끝났을 때: 사람 플레이어의 머니 변화를 DB에 반영하고 전적과 최근 판 기록을 남긴다.
      * @param note 기록에 남길 결과 설명 (예: 38광땡, 피박)
      */
-    void persist(Player p, Room room, boolean win, String note);
+    void persist(Player p, Room room, boolean win, String note, java.util.Set<String> feats);
+
+    default void persist(Player p, Room room, boolean win, String note) {
+        persist(p, room, win, note, java.util.Set.of());
+    }
 
     /** 사람이 방에서 빠졌다 (나가기, 머니 부족) */
     void detach(Player p, Room room);

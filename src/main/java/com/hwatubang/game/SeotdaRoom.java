@@ -32,8 +32,12 @@ public class SeotdaRoom extends Room {
     private Player turnP;
     private final Map<Player, Long> roundStart = new HashMap<>();
 
-    public SeotdaRoom(long stake, List<Player> players, RoomHost host) {
+    /** 나간 사람 자리를 채울 AI 실력 (null이면 섞어서) */
+    private final String aiLevel;
+
+    public SeotdaRoom(long stake, List<Player> players, RoomHost host, String aiLevel) {
         super(GameType.SEOTDA, stake, players, host);
+        this.aiLevel = aiLevel;
         this.ante = stake;
         this.dealer = Deck.RND.nextInt(players.size());
     }
@@ -72,7 +76,7 @@ public class SeotdaRoom extends Room {
             }
             if (!p.ai && p.left) replace = true;
             if (replace) {
-                Player ai = AiFactory.make(stake, used);
+                Player ai = AiFactory.make(stake, used, aiLevel);
                 ai.seat = i;
                 players.set(i, ai);
                 say(p.name + " 님이 나가고 " + ai.name + " 님이 들어왔습니다");
@@ -372,7 +376,13 @@ public class SeotdaRoom extends Room {
             if (p.ai) continue;
             String mine = p.folded ? "다이" : p.ev != null ? p.ev.name() : "";
             String note = p.won ? reason : mine + (mine.isEmpty() ? "" : " · ") + "승자 " + winners.get(0).name + " (" + reason + ")";
-            host.persist(p, this, p.won, note);
+            java.util.Set<String> feats = new HashSet<>();
+            if (p.won && p.ev != null) {
+                if ("38광땡".equals(p.ev.name())) feats.add("gwang38");
+                if ("ttaengjabi".equals(p.ev.sp()) && p.eff != p.ev.v()) feats.add("ttaengjabi");
+                if ("amhaeng".equals(p.ev.sp()) && p.eff != p.ev.v()) feats.add("amhaeng");
+            }
+            host.persist(p, this, p.won, note, feats);
         }
         say(winners.stream().map(p -> p.name).collect(Collectors.joining(", ")) + " 님 승리 (" + reason + ") · " + fmt(won) + "냥 · 5초 뒤 다음 판");
         broadcastState();
@@ -389,7 +399,10 @@ public class SeotdaRoom extends Room {
         v.put("over", over);
         v.put("reveal", reveal);
         v.put("msg", msg);
-        v.put("mySeat", me.seat);
+        // me == null: 관전 (공개 전에는 누구의 패도 보이지 않는다)
+        v.put("mySeat", me == null ? 0 : me.seat);
+        v.put("spectator", me == null);
+        v.put("watchers", watchers());
         Long start = roundStart.get(me);
         v.put("myDelta", over && start != null ? me.money - start : null);
         List<Map<String, Object>> seats = new ArrayList<>();

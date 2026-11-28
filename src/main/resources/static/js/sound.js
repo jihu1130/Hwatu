@@ -132,6 +132,16 @@ const Sfx = {
           this.tone(1319, 0.35, { type: 'square', vol: 0.06, at: 0.08 });
           break;
         case 'pop': this.tone(600, 0.08, { vol: 0.14, to: 900 }); break;
+        case 'tick': this.tone(1500, 0.05, { type: 'triangle', vol: 0.08 }); break;
+        case 'stamp':
+          this.tone(110, 0.22, { type: 'sine', vol: 0.4, to: 45 });
+          this.noise(0.12, { vol: 0.5, freq: 900, q: 0.6 });
+          break;
+        case 'count': this.tone(2200, 0.03, { type: 'square', vol: 0.025 }); break;
+        case 'jackpot':
+          [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.22, { type: 'square', vol: 0.06, at: i * 0.09 }));
+          [1047, 1319, 1568].forEach(f => this.tone(f, 0.9, { type: 'triangle', vol: 0.07, at: 0.66 }));
+          break;
         default: break;
       }
     } catch (e) { /* 소리는 실패해도 게임에 지장이 없다 */ }

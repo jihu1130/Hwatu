@@ -54,6 +54,7 @@ const Daily = {
       App.updateMe();
       Sfx.play('coin');
       UI.toast(`출석 보상 ${fmt(r.reward)}냥을 받았습니다!`, 2600);
+      setTimeout(() => Achv.notify(r.achv), 1200);
     } catch (e) {
       UI.toast(e.message, 3000);
       try { App.me = await API.get('/api/me'); App.updateMe(); } catch (err) { /* 무시 */ }
@@ -127,6 +128,14 @@ const Friend = {
       <div class="fr-row fr-size"><span class="fr-l">인원</span>
         <div class="seg" data-f="size" role="group" aria-label="섯다 인원">${[2, 3, 4, 5].map(n =>
           `<button type="button" data-v="${n}" class="${n === App.sdCount ? 'on' : ''}" aria-pressed="${n === App.sdCount}">${n}</button>`).join('')}</div></div>
+      <div class="fr-row fr-gs"><span class="fr-l">나기</span>
+        <div class="seg" data-f="win" role="group" aria-label="나는 점수"></div></div>
+      <div class="fr-row fr-gs"><span class="fr-l">규칙</span>
+        <label class="fr-chk"><input type="checkbox" data-f="bak" checked> 피박·광박·멍박</label>
+        <label class="fr-chk"><input type="checkbox" data-f="gobak" checked> 고박</label></div>
+      <div class="fr-row"><span class="fr-l">AI</span>
+        <div class="seg" data-f="ai" role="group" aria-label="빈자리 AI 실력">${[['', '섞어서'], ['초보', '초보'], ['중수', '중수'], ['고수', '고수']].map(([v, t]) =>
+          `<button type="button" data-v="${v}" class="${v === App.aiLevel ? 'on' : ''}" aria-pressed="${v === App.aiLevel}">${t}</button>`).join('')}</div></div>
       <p class="note">방을 만들면 코드가 나옵니다. 친구가 코드나 초대 링크로 들어오면 함께 하고, 빈자리는 방장이 시작할 때 AI가 채웁니다.</p>
       <div class="fr-act"><button type="button" class="btn-primary" data-f="create">방 만들기</button></div>
       <h4>코드로 들어가기</h4>
@@ -134,14 +143,28 @@ const Friend = {
         <label class="sr" for="fr-code">방 코드</label>
         <input id="fr-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예) K7Q2M">
         <button type="submit" class="btn-primary">들어가기</button>
-      </form>`;
-    const pick = { game: this.game, stake: App.stake, size: App.sdCount };
-    const showSize = () => { body.querySelector('.fr-size').hidden = pick.game !== 'seotda'; };
-    body.querySelectorAll('.seg[data-f]').forEach(seg => seg.querySelectorAll('button').forEach(b => {
+        <button type="button" class="btn-ghost" data-f="watch">관전하기</button>
+      </form>
+      <p class="note">관전은 이미 시작한 친구 방을 구경만 하는 것입니다. 손패는 보이지 않습니다.</p>`;
+    const pick = { game: this.game, stake: App.stake, size: App.sdCount, ai: App.aiLevel, win: null };
+    /** 나는 점수 버튼: 맞고 7·5점, 고스톱 3·5점 */
+    const drawWin = () => {
+      const opts = pick.game === 'matgo' ? [7, 5] : [3, 5];
+      if (!opts.includes(pick.win)) pick.win = opts[0];
+      const seg = body.querySelector('[data-f=win]');
+      seg.innerHTML = opts.map(w => `<button type="button" data-v="${w}" class="${w === pick.win ? 'on' : ''}" aria-pressed="${w === pick.win}">${w}점${w === opts[0] ? ' (기본)' : ''}</button>`).join('');
+      seg.querySelectorAll('button').forEach(b => { b.onclick = () => { pick.win = +b.dataset.v; drawWin(); }; });
+    };
+    const showSize = () => {
+      body.querySelector('.fr-size').hidden = pick.game !== 'seotda';
+      body.querySelectorAll('.fr-gs').forEach(r => { r.hidden = pick.game === 'seotda'; });
+      if (pick.game !== 'seotda') drawWin();
+    };
+    body.querySelectorAll('.seg[data-f]:not([data-f=win])').forEach(seg => seg.querySelectorAll('button').forEach(b => {
       b.onclick = () => {
         seg.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
         const f = seg.dataset.f;
-        pick[f] = f === 'game' ? b.dataset.v : +b.dataset.v;
+        pick[f] = f === 'game' || f === 'ai' ? b.dataset.v : +b.dataset.v;
         showSize();
       };
     }));
@@ -151,7 +174,14 @@ const Friend = {
       onMount: (box, close) => {
         body.querySelector('[data-f=create]').onclick = () => {
           this.game = pick.game;
-          if (Net.send({ t: 'friendCreate', game: pick.game, stake: pick.stake, size: pick.game === 'seotda' ? pick.size : 2 })) close(null);
+          const gs = pick.game !== 'seotda';
+          const msg = {
+            t: 'friendCreate', game: pick.game, stake: pick.stake, size: gs ? 2 : pick.size, ai: pick.ai || null,
+            win: gs ? pick.win : null,
+            bak: gs ? body.querySelector('[data-f=bak]').checked : null,
+            gobak: gs ? body.querySelector('[data-f=gobak]').checked : null,
+          };
+          if (Net.send(msg)) close(null);
         };
         const input = body.querySelector('#fr-code');
         input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
@@ -161,6 +191,11 @@ const Friend = {
           if (code.length !== 5) { UI.toast('방 코드 5자리를 넣어 주세요'); input.focus(); return; }
           if (this.join(code)) close(null);
         });
+        body.querySelector('[data-f=watch]').onclick = () => {
+          const code = input.value.trim();
+          if (code.length !== 5) { UI.toast('방 코드 5자리를 넣어 주세요'); input.focus(); return; }
+          if (Net.send({ t: 'watch', code })) close(null);
+        };
         const foot = document.createElement('div');
         foot.className = 'modal-foot';
         const x = document.createElement('button');
@@ -204,7 +239,8 @@ const Friend = {
     }
     Match.size = m.size;
     el.querySelector('.mtitle').textContent = `친구 방 · ${GAME_TITLES[m.game]}`;
-    el.querySelector('.fr-sub').textContent = `${m.game === 'seotda' ? '기본 판돈' : '점당'} ${fmt(m.stake)}냥 · ${m.size}인`;
+    el.querySelector('.fr-sub').textContent = [`${m.game === 'seotda' ? '기본 판돈' : '점당'} ${fmt(m.stake)}냥`, `${m.size}인`,
+      m.rules, `AI ${m.ai || '섞어서'}`].filter(Boolean).join(' · ');
     el.querySelector('.fr-code').textContent = m.code;
     el.querySelector('[data-c=code]').onclick = () => this.copy(m.code, '방 코드를 복사했습니다');
     el.querySelector('[data-c=link]').onclick = () => this.copy(this.link(m.code), '초대 링크를 복사했습니다');

@@ -82,8 +82,30 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
 - **고정 IP**: Elastic IP `43.201.88.36`을 붙여서 서버를 껐다 켜도 주소가 그대로입니다.
   서버를 꺼 두는 동안에도 Elastic IP 요금(시간당 약 $0.005)이 나옵니다. 서버를 완전히 내릴 때는 반납하세요
   (`aws ec2 release-address --allocation-id eipalloc-02549031486ff59b5`).
-- **데이터**: 게임 머니와 계정은 서버 디스크의 `/opt/hwatu/data`(H2 파일)에만 있습니다. 아직 백업이 없습니다.
+- **데이터**: 게임 머니·계정·기록은 서버 디스크의 `/opt/hwatu/data`(H2 파일)에 있습니다. 백업은 아래 'DB 백업'을 보세요.
 - **로그인 쿠키는 https 전용**: compose에서 `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`. 내 PC(http://localhost)에서는 영향 없음.
+
+## DB 백업
+
+두 겹으로 합니다.
+
+1. **앱이 뜨는 DB zip** (자동): 매일 새벽 4시 30분(한국 시간) `/opt/hwatu/data/backups/hwatubang-날짜-시각.zip`, 최근 14개 보관.
+   관리자 페이지 대시보드의 'DB 백업'에서 목록을 보고 '지금 백업'으로 바로 뜰 수 있습니다.
+   설정: `hwatu.backup.cron`, `hwatu.backup.keep`, `hwatu.backup.dir`.
+   같은 디스크 안에 있으므로 실수로 지우거나 DB가 깨졌을 때 되살리는 용도입니다.
+2. **디스크 스냅샷** (AWS, 한 번 설정): `bash deploy/setup-snapshots.sh` 를 내 PC에서 실행하면
+   매일 새벽 5시에 서버 디스크 전체를 스냅샷으로 찍고 7개를 남깁니다. 서버가 통째로 망가졌을 때 대비입니다.
+   확인: `aws dlm get-lifecycle-policies --region ap-northeast-2`, 스냅샷: `aws ec2 describe-snapshots --owner-ids self --filters Name=tag:app,Values=hwatu`
+
+**zip에서 되살리기** (서버 안에서, 게임이 잠시 멈춥니다):
+
+```bash
+cd /opt/hwatu && sudo docker-compose -f docker-compose.prod.yml stop
+sudo cp data/hwatubang.mv.db data/hwatubang.mv.db.before-restore
+sudo python3 -m zipfile -e data/backups/hwatubang-YYYYMMDD-HHMMSS.zip data/
+sudo chown 10001:10001 data/hwatubang.mv.db
+sudo docker-compose -f docker-compose.prod.yml start
+```
 
 ## 도메인 · HTTPS
 
@@ -110,3 +132,4 @@ sudo cat /opt/hwatu/data/admin-password.txt     # 처음 만들어진 관리자 
 
 EC2 종료(terminate) → Elastic IP 반납 → ECR `hwatu` 이미지 → IAM 역할 2개와 인스턴스 프로필 → 보안 그룹 `hwatu-sg`.
 OIDC 공급자는 다른 프로젝트도 쓰므로 남겨 둡니다. 지우기 전에 `/opt/hwatu/data`를 내려받아 두세요.
+디스크 스냅샷을 설정했다면 DLM 정책(`aws dlm delete-lifecycle-policy`)과 남은 스냅샷도 지웁니다.

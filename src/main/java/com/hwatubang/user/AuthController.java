@@ -1,6 +1,8 @@
 package com.hwatubang.user;
 
+import com.hwatubang.achv.AchievementService;
 import com.hwatubang.match.MatchService;
+import com.hwatubang.record.RankingService;
 import com.hwatubang.record.RecordService;
 import com.hwatubang.ws.GameSocketHandler;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,12 +29,46 @@ public class AuthController {
     private final MatchService match;
     private final GameSocketHandler sockets;
     private final RecordService records;
+    private final AchievementService achv;
+    private final RankingService ranks;
 
-    public AuthController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records) {
+    public AuthController(UserService users, MatchService match, GameSocketHandler sockets, RecordService records,
+                          AchievementService achv, RankingService ranks) {
         this.users = users;
         this.match = match;
         this.sockets = sockets;
         this.records = records;
+        this.achv = achv;
+        this.ranks = ranks;
+    }
+
+    /** 내 업적 목록과 지금 단 칭호 */
+    @GetMapping("/me/achievements")
+    public Map<String, Object> achievements(HttpSession session) {
+        User u = current(session);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("items", achv.list(u.id));
+        m.put("title", u.title);
+        return m;
+    }
+
+    public record TitleReq(String code) {}
+
+    /** 칭호 달기 · 떼기 (얻은 업적만) */
+    @PutMapping("/me/title")
+    public Map<String, Object> title(@RequestBody TitleReq r, HttpSession session) {
+        User u = current(session);
+        String code = r.code() == null || r.code().isBlank() ? null : r.code();
+        if (code != null && (AchievementService.def(code) == null || !achv.earned(u.id).contains(code)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "얻은 업적만 칭호로 달 수 있습니다.");
+        if (match.isBusy(u.id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "게임 중에는 칭호를 바꿀 수 없습니다.");
+        return dto(users.setTitle(u.id, code));
+    }
+
+    /** 순위: 이번 주 수익 · 승률 · 한 판 최고 */
+    @GetMapping("/rankings")
+    public Map<String, Object> rankings() {
+        return ranks.all();
     }
 
     public record SignupReq(String username, String password, String nickname) {}
@@ -124,16 +160,26 @@ public class AuthController {
         User u = current(session);
         if (match.roomOf(u.id) != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "게임 중에는 받을 수 없습니다. 로비에서 받아 주세요.");
         long reward = users.claimDaily(u.id);
-        Map<String, Object> m = dto(users.find(u.id).orElseThrow());
+        User after = users.find(u.id).orElseThrow();
+        Map<String, Object> m = dto(after);
         m.put("reward", reward);
+        List<String> feats = new java.util.ArrayList<>();
+        if (after.dailyStreak >= 7) feats.add("daily7");
+        if (after.money >= 100_000_000L) feats.add("rich");
+        m.put("achv", achv.grant(u.id, feats).stream().map(AchievementService.Def::brief).toList());
         return m;
     }
 
     @GetMapping("/lobby")
     public Map<String, Object> lobby() {
-        List<Map<String, Object>> rank = users.ranking().stream()
-                .map(u -> Map.<String, Object>of("nickname", u.nickname, "avatar", u.avatar, "money", u.money))
-                .toList();
+        List<Map<String, Object>> rank = users.ranking().stream().map(u -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("nickname", u.nickname);
+            m.put("avatar", u.avatar);
+            m.put("money", u.money);
+            m.put("title", RankingService.titleText(u.title));
+            return m;
+        }).toList();
         return Map.of("online", sockets.onlineCount(), "playing", match.playingCount(), "waiting", match.waitingCount(), "ranking", rank);
     }
 
@@ -147,6 +193,8 @@ public class AuthController {
         m.put("guest", u.guest);
         m.put("admin", u.admin);
         m.put("daily", UserService.dailyInfo(u));
+        AchievementService.Def t = AchievementService.def(u.title);
+        m.put("title", t == null ? null : t.brief());
         m.put("stats", Map.of(
                 "matgo", Map.of("w", u.matgoW, "l", u.matgoL),
                 "gostop", Map.of("w", u.gostopW, "l", u.gostopL),

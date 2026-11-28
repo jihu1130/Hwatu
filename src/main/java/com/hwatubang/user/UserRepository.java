@@ -17,6 +17,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     List<User> findTop10ByAdminFalseAndBannedFalseOrderByMoneyDesc();
 
+    /** 승률 순위 후보: 모든 게임 합쳐 n판 이상 */
+    @Query("select u from User u where u.admin = false and u.banned = false and "
+            + "(u.matgoW + u.matgoL + u.gostopW + u.gostopL + u.seotdaW + u.seotdaL) >= :n")
+    List<User> withGamesAtLeast(@Param("n") int n);
+
     /** 관리자 검색. f: all · member · guest · banned · admin */
     @Query("select u from User u where "
             + "(lower(u.username) like lower(concat('%', :q, '%')) or lower(u.nickname) like lower(concat('%', :q, '%'))) "

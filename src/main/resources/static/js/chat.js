@@ -59,9 +59,14 @@ const Chat = {
         <button class="btn-primary small" type="submit">보내기</button>
       </form>
       <label class="chat-mute"><input type="checkbox" ${this.muted ? 'checked' : ''}> 다른 사람 채팅 숨기기</label>`;
+    if (this.view && this.view.info.spectator) {
+      p.querySelectorAll('.chat-quick, .chat-emo, .chat-form').forEach(e => e.remove());
+      p.querySelector('.chat-log').insertAdjacentHTML('afterend', '<p class="chat-empty">관전 중에는 채팅을 볼 수만 있습니다</p>');
+    }
     p.querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { this.send(b.dataset.t); this.close(); }; });
     const input = p.querySelector('input#chat-text');
-    p.querySelector('form').addEventListener('submit', e => {
+    const form = p.querySelector('form');
+    if (form) form.addEventListener('submit', e => {
       e.preventDefault();
       this.send(input.value);
       input.value = '';
@@ -82,7 +87,7 @@ const Chat = {
       this.outside = e => { if (this.panel && !this.panel.contains(e.target) && !btn.contains(e.target)) this.close(); };
       document.addEventListener('pointerdown', this.outside);
     });
-    if (window.matchMedia('(pointer: fine)').matches) input.focus();
+    if (input && window.matchMedia('(pointer: fine)').matches) input.focus();
   },
 
   close() {
@@ -112,7 +117,7 @@ const Chat = {
   onMessage(m) {
     const v = this.view;
     if (!v || !v.s) return;
-    const mine = m.seat === v.s.mySeat;
+    const mine = !v.s.spectator && m.seat === v.s.mySeat;
     if (this.muted && !mine) return;
     this.log.push({ name: m.name, text: m.text, mine });
     if (this.log.length > 40) this.log.shift();

@@ -10,14 +10,21 @@ public final class AiFactory {
 
     private AiFactory() {}
 
+    public static final List<String> LEVELS = List.of("초보", "중수", "고수");
+
     public static Player make(long stake, Set<String> used) {
+        return make(stake, used, null);
+    }
+
+    /** @param want 원하는 실력 (초보·중수·고수). null이면 섞어서 */
+    public static Player make(long stake, Set<String> used, String want) {
         String name;
         do {
             name = NAMES.get(Deck.RND.nextInt(NAMES.size()));
         } while (used.contains(name));
         used.add(name);
         double r = Deck.RND.nextDouble();
-        String level = r < 0.3 ? "초보" : r < 0.75 ? "중수" : "고수";
+        String level = want != null && LEVELS.contains(want) ? want : r < 0.3 ? "초보" : r < 0.75 ? "중수" : "고수";
         long money = Math.round(stake * Deck.rand(250, 1200) / 100) * 100;
         int winRate = (int) Math.round(switch (level) {
             case "초보" -> Deck.rand(35, 47);

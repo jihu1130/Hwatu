@@ -51,4 +51,8 @@ public class User {
     /** 출석 연속 일수 (마지막으로 받은 날 기준) */
     @Column(nullable = false, columnDefinition = "integer default 0 not null")
     public int dailyStreak;
+
+    /** 칭호로 단 업적 코드 (없으면 null) */
+    @Column(length = 20)
+    public String title;
 }

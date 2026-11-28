@@ -296,6 +296,14 @@ public class UserService {
         return reward;
     }
 
+    /** 칭호를 단다 (null이면 뗀다). 얻은 업적인지는 부르는 쪽에서 확인 */
+    @Transactional
+    public User setTitle(Long id, String code) {
+        User u = repo.findById(id).orElseThrow();
+        u.title = code;
+        return u;
+    }
+
     @Transactional
     public User rename(Long id, String nickname) {
         User u = repo.findById(id).orElseThrow();

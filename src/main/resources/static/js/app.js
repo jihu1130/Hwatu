@@ -148,6 +148,7 @@ const App = {
   me: null,
   stake: 1000,
   sdCount: 4,
+  aiLevel: localStorage.getItem('hw.ai') || '',
   view: null,
   lastQueue: null,
   authMode: 'login',
@@ -238,8 +239,7 @@ const App = {
     try {
       const l = await API.get('/api/lobby');
       $('#online-text').textContent = `접속 ${l.online}명 · 게임 중 ${l.playing}명 · 대기 ${l.waiting}명`;
-      $('#ranking').innerHTML = l.ranking.map(r =>
-        `<li><span class="av">${r.avatar}</span><b>${esc(r.nickname)}</b><span class="money">${fmt(r.money)}냥</span></li>`).join('');
+      Rank.setMoney(l.ranking);
     } catch (e) {
       if (e.status === 401) this.showAuth();
     }
@@ -257,6 +257,9 @@ const App = {
     $('#logout').textContent = me.guest ? '나가기' : '로그아웃';
     $('#admin-open').hidden = !me.admin;
     Daily.paint(me);
+    const t = $('#my-title');
+    t.hidden = !me.title;
+    t.textContent = me.title ? `${me.title.icon} ${me.title.name}` : '';
     $('#pw-open').hidden = me.guest;
     ['matgo', 'gostop', 'seotda'].forEach(k => {
       const s = me.stats[k];
@@ -280,6 +283,12 @@ const App = {
   bindLobby() {
     this.seg('#stake', v => { this.stake = +v; });
     this.seg('#sd-count', v => { this.sdCount = +v; });
+    this.seg('#ai-level', v => { this.aiLevel = v; localStorage.setItem('hw.ai', v); });
+    document.querySelectorAll('#ai-level button').forEach(b => {
+      const on = b.dataset.v === this.aiLevel;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     HW.preload();
     this.drawArt();
     document.querySelectorAll('[data-start]').forEach(b => { b.onclick = () => this.queue(b.dataset.start); });
@@ -308,6 +317,9 @@ const App = {
     $('#admin-open').onclick = () => { location.href = 'admin.html'; };
     $('#daily-open').onclick = () => Daily.open();
     $('#history-open').onclick = () => History.open();
+    $('#achv-open').onclick = () => Achv.open();
+    Rank.bind();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
     $('#friend-open').onclick = () => Friend.open();
     $('#lobby-sound').append(Sfx.button());
     $('#pw-open').onclick = () => Account.changePassword();
@@ -328,7 +340,7 @@ const App = {
 
   queue(game, stake = this.stake, size = game === 'seotda' ? this.sdCount : SIZES[game]) {
     this.lastQueue = { game, stake, size };
-    if (!Net.send({ t: 'queue', game, stake, size })) return;
+    if (!Net.send({ t: 'queue', game, stake, size, ai: this.aiLevel || null })) return;
     Match.open(game, size);
   },
 
@@ -342,10 +354,12 @@ const App = {
 
   /* ---------- 게임 ---------- */
   async openGame(m) {
-    if (!m.reconnect) await Match.done(m);
+    if (m.spectator) { Match.close(); UI.closeAll(); }
+    else if (!m.reconnect) await Match.done(m);
     else Match.close();
     this.closeGame();
-    if (m.code) this.lastQueue = { code: m.code, game: m.game };
+    if (m.spectator) { /* 관전: 다시 하기 대상이 아님 */ }
+    else if (m.code) this.lastQueue = { code: m.code, game: m.game };
     else if (!this.lastQueue || this.lastQueue.code) this.lastQueue = { game: m.game, stake: m.stake, size: m.seats.length };
     this.show('game');
     const root = $('#game');
@@ -360,6 +374,7 @@ const App = {
   },
 
   async leaveRoom(ask) {
+    if (this.view && this.view.info.spectator) ask = false;
     if (ask) {
       const s = this.view && this.view.s;
       const over = s && s.over && s.game !== 'seotda';
@@ -390,6 +405,15 @@ const App = {
     Net.on('queue', m => Match.update(m));
     Net.on('friend', m => Friend.show(m));
     Net.on('chat', m => Chat.onMessage(m));
+    Net.on('achv', m => Achv.notify(m.items));
+    Net.on('watchEnd', m => {
+      // 관전하던 방이 닫혔다. 결과 창을 보고 있으면 그대로 두고, 아니면 로비로
+      if (!this.view || !this.view.info.spectator || document.querySelector('.ss-modal')) return;
+      // 맞고·고스톱은 판이 끝나면 바로 방이 닫힌다. 곧 뜰 결과 창을 보도록 그대로 둔다
+      if (this.view instanceof GoStopView && this.view.s && this.view.s.over) return;
+      this.leaveRoom(false);
+      UI.toast(m.text, 3000);
+    });
     Net.on('notice', m => Sfx.play('turn') || UI.modal({ title: '📢 공지', body: esc(m.text).replace(/\n/g, '<br>'), buttons: [{ label: '확인', value: 1, primary: true }] }));
     Net.on('matched', m => this.openGame(m));
     Net.on('state', m => { if (this.view) this.view.onState(m.s); else this.pendingState = m.s; });
