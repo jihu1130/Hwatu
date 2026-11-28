@@ -71,6 +71,10 @@ const RULES_HTML = `
 <li><b>친구와 하기</b>: 방을 만들면 5자리 코드가 나옵니다. 친구가 코드나 초대 링크로 들어오면 같은 방에서 합니다. 방장이 시작하면 빈자리는 AI가 채웁니다.</li>
 <li><b>채팅</b>: 게임 화면 위 💬 버튼으로 자주 쓰는 말 · 이모티콘 · 짧은 말(40자)을 보냅니다. 다른 사람 채팅은 숨길 수 있습니다.</li>
 </ul>
+<h4>판돈</h4>
+<p>100 · 1,000 · 5,000 · 1만 냥은 누구나 고를 수 있습니다. 머니가 많아지면 더 큰 판돈이 열립니다:
+5만(머니 500만) · 10만(1,000만) · 50만(5,000만) · 100만(1억) · 500만(5억) · 1,000만(10억).
+친구 방은 방장만 열림 조건을 보고, 들어오는 친구는 그 판에 필요한 최소 머니(맞고·고스톱 판돈의 10배, 섯다 3배)만 있으면 됩니다.</p>
 <h4>머니 받기</h4>
 <ul>
 <li><b>출석 보상</b>: 하루 한 번. 연속으로 받을수록 늘어나고 7일째는 50만 냥입니다.</li>
@@ -146,7 +150,7 @@ const Match = {
 
 const App = {
   me: null,
-  stake: 1000,
+  stake: +(localStorage.getItem('hw.stake') || 1000),
   sdCount: 4,
   aiLevel: localStorage.getItem('hw.ai') || '',
   view: null,
@@ -182,6 +186,7 @@ const App = {
 
   /* ---------- 로그인 ---------- */
   showAuth() {
+    this.lastOpen = 0;
     Net.disconnect();
     this.show('auth');
     $('#f-user').focus();
@@ -246,9 +251,57 @@ const App = {
     }
   },
 
+  /** 지금 머니로 열린 판돈 */
+  openStakes() {
+    const me = this.me;
+    return (me && me.stakes ? me.stakes : []).filter(s => me.money >= s.unlock).map(s => s.stake);
+  },
+
+  /** 판돈 버튼: 열린 것 전부와 다음에 열릴 것 하나 (잠김) */
+  drawStakes() {
+    const me = this.me;
+    if (!me || !me.stakes) return;
+    const open = this.openStakes();
+    // 머니가 줄어 고른 판돈이 닫혔으면 열린 것 중 가장 가까운 것으로
+    if (!open.includes(this.stake)) this.stake = open.filter(s => s <= this.stake).pop() || open[0] || 1000;
+    if (this.lastOpen && open.length > this.lastOpen) {
+      const fresh = open.slice(this.lastOpen).map(s => won(s)).join(' · ');
+      UI.toast(`🎉 새 판돈이 열렸습니다: ${fresh}냥`, 3500);
+      Sfx.play('coin');
+    }
+    this.lastOpen = open.length;
+    const next = me.stakes.find(s => me.money < s.unlock);
+    const box = $('#stake');
+    box.innerHTML = '';
+    open.forEach(s => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.v = s;
+      b.textContent = won(s);
+      const on = s === this.stake;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.onclick = () => { this.stake = s; localStorage.setItem('hw.stake', s); this.drawStakes(); };
+      box.append(b);
+    });
+    if (next) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lock';
+      b.textContent = `🔒 ${won(next.stake)}`;
+      b.title = `머니 ${won(next.unlock)}냥 이상이면 열립니다`;
+      b.setAttribute('aria-label', `판돈 ${won(next.stake)}냥, 머니 ${won(next.unlock)}냥 이상이면 열림`);
+      b.onclick = () => UI.toast(`판돈 ${won(next.stake)}냥은 머니가 ${won(next.unlock)}냥 이상이면 열립니다`, 3000);
+      box.append(b);
+    }
+    const sel = box.querySelector('.on');
+    if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  },
+
   updateMe() {
     const me = this.me;
     if (!me) return;
+    this.drawStakes();
     $('#nick').value = me.nickname;
     $('#my-av').textContent = me.avatar;
     $('#my-av').className = `av av-btn ${frameCls(me.frame)}`;
@@ -283,7 +336,7 @@ const App = {
   },
 
   bindLobby() {
-    this.seg('#stake', v => { this.stake = +v; });
+    // 판돈 버튼은 머니에 따라 updateMe → drawStakes 에서 그린다
     this.seg('#sd-count', v => { this.sdCount = +v; });
     this.seg('#ai-level', v => { this.aiLevel = v; localStorage.setItem('hw.ai', v); });
     document.querySelectorAll('#ai-level button').forEach(b => {

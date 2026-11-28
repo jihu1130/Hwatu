@@ -116,7 +116,7 @@ const Friend = {
   open() {
     const body = document.createElement('div');
     body.className = 'friend';
-    const stakes = [100, 1000, 5000, 10000];
+    const stakes = App.openStakes();
     body.innerHTML = `
       <h4>새 방 만들기</h4>
       <div class="fr-row"><span class="fr-l">게임</span>
@@ -124,7 +124,7 @@ const Friend = {
           `<button type="button" data-v="${k}" class="${k === this.game ? 'on' : ''}" aria-pressed="${k === this.game}">${t}</button>`).join('')}</div></div>
       <div class="fr-row"><span class="fr-l">판돈</span>
         <div class="seg" data-f="stake" role="group" aria-label="판돈">${stakes.map(s =>
-          `<button type="button" data-v="${s}" class="${s === App.stake ? 'on' : ''}" aria-pressed="${s === App.stake}">${fmt(s)}</button>`).join('')}</div></div>
+          `<button type="button" data-v="${s}" class="${s === App.stake ? 'on' : ''}" aria-pressed="${s === App.stake}">${won(s)}</button>`).join('')}</div></div>
       <div class="fr-row fr-size"><span class="fr-l">인원</span>
         <div class="seg" data-f="size" role="group" aria-label="섯다 인원">${[2, 3, 4, 5].map(n =>
           `<button type="button" data-v="${n}" class="${n === App.sdCount ? 'on' : ''}" aria-pressed="${n === App.sdCount}">${n}</button>`).join('')}</div></div>

@@ -868,3 +868,11 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
     background: linear-gradient(rgba(10, 40, 28, 0), var(--felt-deep) 12px);
   }
 }
+
+/* ---------- 판돈 (머니에 따라 늘어남) ---------- */
+/* 단계가 많아지면 여러 줄로 (휴대폰에서 옆으로 숨지 않게) */
+.stake-seg { flex-wrap: wrap; border-radius: 18px; max-width: 100%; }
+.stake-row { min-width: 0; }
+.stake-seg button { white-space: nowrap; flex: none; }
+.stake-seg button.lock { color: var(--muted); opacity: .75; font-size: 13px; }
+.friend .seg[data-f=stake] { flex-wrap: wrap; border-radius: 16px; }

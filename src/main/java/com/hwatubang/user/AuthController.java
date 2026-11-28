@@ -195,6 +195,7 @@ public class AuthController {
         m.put("guest", u.guest);
         m.put("admin", u.admin);
         m.put("daily", UserService.dailyInfo(u));
+        m.put("stakes", com.hwatubang.game.Stakes.table());
         AchievementService.Def t = AchievementService.def(u.title);
         m.put("title", t == null ? null : t.brief());
         m.put("bio", u.bio);

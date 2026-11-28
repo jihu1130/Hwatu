@@ -3,6 +3,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmt = n => Math.round(n).toLocaleString('ko-KR');
+/** 큰 금액을 짧게: 5만, 1,000만, 1억 */
+const won = n => n >= 1e8 && n % 1e8 === 0 ? fmt(n / 1e8) + '억' : n >= 1e4 && n % 1e4 === 0 ? fmt(n / 1e4) + '만' : fmt(n);
 /** 자리에 보일 승률: AI는 승률, 사람은 이 게임 전적 */
 const winRateText = p => p.ai ? `승률 ${p.winRate}%` : p.games ? `승률 ${p.winRate}% · ${fmt(p.games)}판` : '첫 판';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

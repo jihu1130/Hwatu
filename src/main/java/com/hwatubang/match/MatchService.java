@@ -42,7 +42,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class MatchService implements RoomHost {
     private static final Logger log = LoggerFactory.getLogger(MatchService.class);
-    public static final Set<Long> STAKES = Set.of(100L, 1000L, 5000L, 10000L);
+    /** 판돈 목록 (열림 조건은 Stakes) */
+    public static final Set<Long> STAKES = com.hwatubang.game.Stakes.UNLOCK.keySet();
 
     private record Key(GameType type, long stake, int size) {}
 
@@ -206,7 +207,7 @@ public class MatchService implements RoomHost {
     private static Key keyOf(String game, long stake, int size) {
         GameType type = GameType.of(game);
         if (type == null) throw new Refuse("알 수 없는 게임입니다.");
-        if (!STAKES.contains(stake)) throw new Refuse("판돈을 다시 골라 주세요.");
+        if (!com.hwatubang.game.Stakes.valid(stake)) throw new Refuse("판돈을 다시 골라 주세요.");
         size = switch (type) {
             case MATGO -> 2;
             case GOSTOP -> 3;
@@ -225,13 +226,22 @@ public class MatchService implements RoomHost {
         return u;
     }
 
+    /** 판을 여는 사람(매칭 · 친구 방 만들기): 큰 판돈은 머니가 많아야 열린다 */
+    private User opener(Long userId, Key key) {
+        User u = eligible(userId, key);
+        if (!com.hwatubang.game.Stakes.open(key.stake(), u.money))
+            throw new Refuse("판돈 " + String.format("%,d", key.stake()) + "냥은 머니가 "
+                    + String.format("%,d", com.hwatubang.game.Stakes.unlockAt(key.stake())) + "냥 이상이면 열립니다.");
+        return u;
+    }
+
     /* ---------- 대기열 ---------- */
 
     /** 대기열에 넣는다. 문제가 있으면 사용자에게 보일 문장을 돌려준다 */
     public synchronized String join(Long userId, Conn conn, String game, long stake, int size, String aiLevel) {
         try {
             Key key = keyOf(game, stake, size);
-            User u = eligible(userId, key);
+            User u = opener(userId, key);
             cancel(userId);
             unwatch(userId);
             Waiting w = new Waiting(u, conn, key, null, level(aiLevel));
@@ -324,7 +334,7 @@ public class MatchService implements RoomHost {
                                             Integer winScore, Boolean bak, Boolean gobak, String aiLevel) {
         try {
             Key key = keyOf(game, stake, size);
-            User u = eligible(userId, key);
+            User u = opener(userId, key);
             cancel(userId);
             GoStopRules rules = key.type() == GameType.SEOTDA ? null : GoStopRules.of(key.size(), winScore, bak, gobak);
             FriendLobby l = new FriendLobby(newCode(), key, rules, level(aiLevel), userId);
