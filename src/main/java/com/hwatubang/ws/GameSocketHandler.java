@@ -32,10 +32,14 @@ public class GameSocketHandler extends TextWebSocketHandler {
     private final UserService users;
     private final Map<Long, Conn> byUser = new ConcurrentHashMap<>();
 
-    public GameSocketHandler(ObjectMapper om, @Lazy MatchService match, UserService users) {
+    private final com.hwatubang.social.SocialService social;
+
+    public GameSocketHandler(ObjectMapper om, @Lazy MatchService match, UserService users,
+                             @Lazy com.hwatubang.social.SocialService social) {
         this.om = om;
         this.match = match;
         this.users = users;
+        this.social = social;
     }
 
     public int onlineCount() {
@@ -51,6 +55,36 @@ public class GameSocketHandler extends TextWebSocketHandler {
     public void pushMoney(Long userId, long money) {
         Conn c = byUser.get(userId);
         if (c != null && c.isOpen()) c.send(Map.of("t", "money", "money", money));
+    }
+
+    /** 한 사람에게 보낸다 (접속해 있으면 true) */
+    public boolean sendTo(Long userId, Object msg) {
+        Conn c = userId == null ? null : byUser.get(userId);
+        if (c == null || !c.isOpen()) return false;
+        c.send(msg);
+        return true;
+    }
+
+    /** 초대 도배 막기: 보낸 사람·받는 사람 쌍마다 마지막 초대 시각 */
+    private final Map<String, Long> lastInvite = new ConcurrentHashMap<>();
+
+    /** 친구 방으로 친구를 부른다 */
+    private String invite(Long from, Long to) {
+        if (to == null || from.equals(to)) return "초대할 사람을 다시 골라 주세요.";
+        if (!social.areFriends(from, to)) return "친구에게만 초대를 보낼 수 있습니다.";
+        Map<String, Object> lobby = match.friendLobbyOf(from);
+        if (lobby == null) return "친구 방에서 기다리는 동안 초대할 수 있습니다.";
+        long now = System.currentTimeMillis();
+        Long last = lastInvite.get(from + ":" + to);
+        if (last != null && now - last < 5000) return "조금 뒤에 다시 초대해 주세요.";
+        var u = users.find(from).orElse(null);
+        if (u == null) return "로그인이 필요합니다.";
+        Map<String, Object> m = new java.util.LinkedHashMap<>(lobby);
+        m.put("t", "invite");
+        m.put("from", Map.of("id", u.id, "nickname", u.nickname, "avatar", u.avatar));
+        if (!sendTo(to, m)) return "친구가 지금 접속해 있지 않습니다.";
+        lastInvite.put(from + ":" + to, now);
+        return null;
     }
 
     /** 접속한 모든 사람에게 공지. 보낸 사람 수를 돌려준다 */
@@ -129,6 +163,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
             case "friendStart" -> {
                 String err = match.startFriend(uid);
                 if (err != null) conn.send(Map.of("t", "error", "text", err));
+            }
+            case "invite" -> {
+                String err = invite(uid, m.path("to").asLong());
+                conn.send(err != null ? Map.of("t", "error", "text", err) : Map.of("t", "info", "text", "초대를 보냈습니다."));
             }
             case "watch" -> {
                 String err = match.watch(uid, conn, m.path("code").asText());

@@ -53,7 +53,7 @@
       <div><h1>화투방</h1><p>맞고 · 고스톱 · 섯다</p></div>
     </div>
     <div class="profile">
-      <span class="av" id="my-av" aria-hidden="true">😎</span>
+      <button type="button" class="av av-btn" id="my-av" title="프로필 꾸미기" aria-label="프로필 꾸미기">😎</button>
       <label class="sr" for="nick">닉네임</label>
       <input id="nick" maxlength="10" autocomplete="off">
       <span id="my-title" class="my-title" hidden></span>
@@ -62,6 +62,7 @@
       <button id="daily-open" class="btn-ghost small daily-btn">🎁 출석</button>
       <button id="history-open" class="btn-ghost small">📜 기록</button>
       <button id="achv-open" class="btn-ghost small">🏅 업적</button>
+      <button id="friends-open" class="btn-ghost small friends-btn">👫 친구</button>
       <span id="lobby-sound"></span>
       <button id="admin-open" class="btn-ghost small admin-btn" hidden>관리자</button>
       <button id="pw-open" class="btn-ghost small" hidden>비밀번호 변경</button>
@@ -192,6 +193,7 @@
 <script src="js/account.js"></script>
 <script src="js/lobby.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/social.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

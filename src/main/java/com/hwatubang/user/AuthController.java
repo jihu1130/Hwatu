@@ -174,8 +174,10 @@ public class AuthController {
     public Map<String, Object> lobby() {
         List<Map<String, Object>> rank = users.ranking().stream().map(u -> {
             Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", u.id);
             m.put("nickname", u.nickname);
             m.put("avatar", u.avatar);
+            m.put("frame", u.frame);
             m.put("money", u.money);
             m.put("title", RankingService.titleText(u.title));
             return m;
@@ -195,6 +197,8 @@ public class AuthController {
         m.put("daily", UserService.dailyInfo(u));
         AchievementService.Def t = AchievementService.def(u.title);
         m.put("title", t == null ? null : t.brief());
+        m.put("bio", u.bio);
+        m.put("frame", u.frame);
         m.put("stats", Map.of(
                 "matgo", Map.of("w", u.matgoW, "l", u.matgoL),
                 "gostop", Map.of("w", u.gostopW, "l", u.gostopL),

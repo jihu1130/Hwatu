@@ -240,6 +240,7 @@ const App = {
       const l = await API.get('/api/lobby');
       $('#online-text').textContent = `접속 ${l.online}명 · 게임 중 ${l.playing}명 · 대기 ${l.waiting}명`;
       Rank.setMoney(l.ranking);
+      Friends.badge();
     } catch (e) {
       if (e.status === 401) this.showAuth();
     }
@@ -250,6 +251,7 @@ const App = {
     if (!me) return;
     $('#nick').value = me.nickname;
     $('#my-av').textContent = me.avatar;
+    $('#my-av').className = `av av-btn ${frameCls(me.frame)}`;
     $('#money').textContent = fmt(me.money);
     const low = me.money < 300000;
     $('#refill').disabled = !low;
@@ -318,6 +320,8 @@ const App = {
     $('#daily-open').onclick = () => Daily.open();
     $('#history-open').onclick = () => History.open();
     $('#achv-open').onclick = () => Achv.open();
+    $('#friends-open').onclick = () => Friends.open();
+    $('#my-av').onclick = () => Profile.edit();
     Rank.bind();
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
     $('#friend-open').onclick = () => Friend.open();
@@ -416,6 +420,7 @@ const App = {
       else Daily.maybeAsk(this.me);
     });
     Net.on('queue', m => Match.update(m));
+    Friends.bindNet();
     Net.on('friend', m => Friend.show(m));
     Net.on('chat', m => Chat.onMessage(m));
     Net.on('achv', m => Achv.notify(m.items));

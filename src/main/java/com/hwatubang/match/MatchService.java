@@ -365,6 +365,20 @@ public class MatchService implements RoomHost {
         }
     }
 
+    /** 이 사람이 기다리는 친구 방 (초대 보낼 때). 없으면 null */
+    public synchronized Map<String, Object> friendLobbyOf(Long userId) {
+        Waiting w = waitingByUser.get(userId);
+        FriendLobby l = w == null || w.code == null ? null : lobbies.get(w.code);
+        if (l == null) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", l.code);
+        m.put("game", l.key.type().code);
+        m.put("stake", l.key.stake());
+        m.put("size", l.key.size());
+        m.put("people", l.members.size());
+        return m;
+    }
+
     /** 방장이 지금 시작한다 (빈자리는 AI) */
     public synchronized String startFriend(Long userId) {
         Waiting w = waitingByUser.get(userId);

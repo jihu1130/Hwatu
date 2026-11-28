@@ -287,13 +287,19 @@ class GoStopView {
     const who = p.ai ? `<span class="lv lv-${p.level}">AI ${p.level}</span>` : `<span class="lv lv-human">${mine ? '나' : '사람'}</span>`;
     d.innerHTML = `
       <div class="pinfo">
-        <span class="av">${p.avatar}</span>
+        <span class="av ${frameCls(p.frame)}">${p.avatar}</span>
         <div class="pn"><b>${esc(p.name)} ${who}</b>${p.title ? `<em class="ptitle">${esc(p.title)}</em>` : ''}<small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움 (AI 대신)'}</small><em class="wr">${winRateText(p)}</em></div>
         <div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
         ${!mine ? `<div class="ohand" title="손패 ${p.hand}장">${'<i></i>'.repeat(p.hand)}</div>` : ''}
         <div class="pscore"><b>${p.score}</b><small>점</small>${this.scoreUp(seat, p.score)}</div>
       </div>
       <div class="cap"></div>`;
+    if (p.uid) {
+      const pi = d.querySelector('.pinfo');
+      pi.classList.add('click');
+      pi.title = '프로필 보기';
+      pi.onclick = () => Profile.open(p.uid);
+    }
     const cap = d.querySelector('.cap');
     const fresh = new Set(this.s.fresh);
     const cards = p.captured.map(HW.byId);

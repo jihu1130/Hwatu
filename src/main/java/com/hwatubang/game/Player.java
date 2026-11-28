@@ -65,12 +65,15 @@ public class Player {
 
     /** 칭호 (예: 👑 38광땡). 없으면 null */
     public String title;
+    /** 아바타 테두리 */
+    public String frame;
 
     public static Player human(User u, Conn c) {
         Player p = new Player(u.id, u.nickname, u.avatar, null, false, 0, u.money);
         p.conn = c;
         var t = com.hwatubang.achv.AchievementService.def(u.title);
         p.title = t == null ? null : t.icon() + " " + t.name();
+        p.frame = u.frame;
         return p;
     }
 
@@ -103,6 +106,8 @@ public class Player {
         m.put("online", ai || online());
         m.put("left", left);
         m.put("title", title);
+        m.put("frame", frame);
+        if (!ai) m.put("uid", userId);
         return m;
     }
 }

@@ -80,7 +80,7 @@ const Rank = {
     if (this.tab !== 'money' && (!this.data || Date.now() - this.fetchedAt > 15000)) {
       try { this.data = await API.get('/api/rankings'); this.fetchedAt = Date.now(); } catch (e) { return; }
     }
-    const who = r => `<span class="av">${r.avatar}</span><b>${esc(r.nickname)}</b>${r.title ? `<em class="rk-t">${esc(r.title)}</em>` : ''}`;
+    const who = r => `${avHtml(r.avatar, r.frame)}<b>${esc(r.nickname)}</b>${r.title ? `<em class="rk-t">${esc(r.title)}</em>` : ''}`;
     let rows = [], text = '';
     if (this.tab === 'money') {
       rows = this.money.map(r => `${who(r)}<span class="money">${fmt(r.money)}냥</span>`);
@@ -95,7 +95,9 @@ const Rank = {
       rows = this.data.best.map(r => `${who(r)}<span class="money">+${fmt(r.value)}냥</span>`);
       text = '최근 30일 동안 한 판에 가장 많이 딴 머니입니다.';
     }
-    box.innerHTML = rows.length ? rows.map(x => `<li>${x}</li>`).join('') : '<li class="rk-empty">아직 순위가 없습니다</li>';
+    const list = { money: this.money, weekly: this.data && this.data.weekly, winrate: this.data && this.data.winrate, best: this.data && this.data.best }[this.tab] || [];
+    box.innerHTML = rows.length ? rows.map((x, i) => `<li class="${list[i] && list[i].id ? 'click' : ''}" data-id="${(list[i] && list[i].id) || ''}">${x}</li>`).join('') : '<li class="rk-empty">아직 순위가 없습니다</li>';
+    box.querySelectorAll('li.click').forEach(li => { li.onclick = () => Profile.open(+li.dataset.id); });
     note.textContent = text;
   },
 };

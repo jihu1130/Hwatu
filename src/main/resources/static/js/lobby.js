@@ -230,12 +230,14 @@ const Friend = {
         </div>
         <div class="mslots"></div>
         <p class="mnote"></p>
+        <div class="fr-invite"></div>
         <button type="button" class="btn-primary fr-start" hidden>지금 시작</button>
         <button type="button" class="btn-ghost mcancel">방에서 나가기</button></div>`;
       document.body.append(el);
       Match.el = el;
       el.querySelector('.mcancel').onclick = () => { Net.send({ t: 'cancel' }); Match.close(); };
       el.querySelector('.fr-start').onclick = () => Net.send({ t: 'friendStart' });
+      Friends.invitePanel(el.querySelector('.fr-invite'));
     }
     Match.size = m.size;
     el.querySelector('.mtitle').textContent = `친구 방 · ${GAME_TITLES[m.game]}`;

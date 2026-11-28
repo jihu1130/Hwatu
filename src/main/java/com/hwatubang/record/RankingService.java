@@ -93,8 +93,10 @@ public class RankingService {
 
     private static Map<String, Object> person(User u) {
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", u.id);
         m.put("nickname", u.nickname);
         m.put("avatar", u.avatar);
+        m.put("frame", u.frame);
         m.put("title", titleText(u.title));
         return m;
     }

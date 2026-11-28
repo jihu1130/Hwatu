@@ -55,4 +55,12 @@ public class User {
     /** 칭호로 단 업적 코드 (없으면 null) */
     @Column(length = 20)
     public String title;
+
+    /** 프로필 소개 한마디 (30자까지) */
+    @Column(length = 120)
+    public String bio;
+
+    /** 아바타 테두리 코드 (없으면 null) */
+    @Column(length = 12)
+    public String frame;
 }

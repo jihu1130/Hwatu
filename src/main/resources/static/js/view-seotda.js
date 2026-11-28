@@ -257,10 +257,16 @@ class SeotdaView {
     d.innerHTML = `
       ${p.lastAct ? `<span class="bubble${p.lastAct.startsWith('다이') ? ' die' : ''}">${esc(p.lastAct)}</span>` : ''}
       ${p.won ? '<span class="wonmark">승</span>' : ''}
-      <div class="pinfo"><span class="av">${p.avatar}</span>
+      <div class="pinfo"><span class="av ${frameCls(p.frame)}">${p.avatar}</span>
         <div class="pn"><b>${esc(p.name)} ${who}</b>${p.title ? `<em class="ptitle">${esc(p.title)}</em>` : ''}<small>${fmt(p.money)}냥${p.online ? '' : ' · 자리 비움'}</small><em class="wr">${winRateText(p)}</em></div></div>
       <div class="sd-cards"></div>
       <div class="hname">${p.hand ? esc(p.hand) : (p.folded && !p.sitout ? '다이' : '&nbsp;')}</div>`;
+    if (p.uid) {
+      const pi = d.querySelector('.pinfo');
+      pi.classList.add('click');
+      pi.title = '프로필 보기';
+      pi.onclick = () => Profile.open(p.uid);
+    }
     const cs = d.querySelector('.sd-cards');
     p.cards.forEach(id => cs.append(id < 0 ? HW.el(null, { back: true }) : HW.el(HW.byId(id))));
     return d;
