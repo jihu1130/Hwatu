@@ -96,8 +96,8 @@ public class GameSocketHandler extends TextWebSocketHandler {
             old.send(Map.of("t", "error", "text", "다른 창에서 접속해서 이 창의 연결을 끊었습니다.", "fatal", true));
             old.close();
         }
-        conn.send(Map.of("t", "hello", "me", AuthController.dto(user)));
         Room r = match.roomOf(uid);
+        conn.send(Map.of("t", "hello", "me", AuthController.dto(user), "inRoom", r != null));
         if (r != null) r.onReconnect(uid, conn);
     }
 

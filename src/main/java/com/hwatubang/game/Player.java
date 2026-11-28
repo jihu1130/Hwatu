@@ -31,6 +31,8 @@ public class Player {
     public volatile Conn conn;
     public volatile boolean left;
     public volatile long goneSince;
+    /** 이번 판이 시작될 때 연결이 끊겨 있었나 (한 판 내내 비우면 방에서 뺀다) */
+    public boolean awayAtStart;
     public final BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
     /** 최근 채팅 시각 (도배 막기) */
     public final java.util.ArrayDeque<Long> chatTimes = new java.util.ArrayDeque<>();

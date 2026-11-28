@@ -54,7 +54,9 @@ public class SeotdaRoom extends Room {
     protected void play() throws InterruptedException {
         pause(1500);
         while (prepareRound()) {
+            markRoundStart();
             round(null);
+            if (!dropAway()) return;
             for (int s = 5; s > 0; s--) {
                 if (!anyHumanPresent()) return;
                 pause(1000);

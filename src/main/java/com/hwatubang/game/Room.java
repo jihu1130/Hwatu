@@ -146,6 +146,27 @@ public abstract class Room implements Runnable {
         return null;
     }
 
+    /** 판을 시작할 때 부른다: 지금 연결이 끊긴 사람을 표시해 둔다 */
+    protected void markRoundStart() {
+        for (Player p : List.copyOf(players)) p.awayAtStart = !p.ai && !p.left && !p.online();
+    }
+
+    /**
+     * 판이 끝났을 때 부른다: 판이 시작할 때부터 끝날 때까지 연결이 끊겨 있던 사람(한 판을 통째로 비운 사람)은
+     * 방에서 뺀다. 그 판의 손익은 이미 반영되어 있다.
+     * @return 아직 방에 남은 사람이 있으면 true (없으면 방을 닫는다)
+     */
+    protected boolean dropAway() {
+        for (Player p : List.copyOf(players)) {
+            if (p.ai || p.left || !p.awayAtStart || p.online()) continue;
+            p.left = true;
+            p.conn = null;
+            host.detach(p, this);
+            log.info("room {}: user {} removed after a whole game disconnected", id, p.userId);
+        }
+        return anyHumanPresent();
+    }
+
     protected boolean anyHumanPresent() {
         return players.stream().anyMatch(p -> !p.ai && !p.left);
     }

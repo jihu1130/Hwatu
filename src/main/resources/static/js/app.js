@@ -399,6 +399,19 @@ const App = {
     Net.on('hello', m => {
       this.me = m.me;
       this.updateMe();
+      // 다시 접속했는데 하던 방이 없어졌다 (오래 끊겨서 빠졌거나 그 사이 끝남). 맞고·고스톱 결과 창은 그대로 둔다
+      const v = this.view;
+      if (m.inRoom === false && v && !(v instanceof GoStopView && v.s && v.s.over)) {
+        this.closeGame();
+        this.enterLobby();
+        UI.modal({
+          title: '방에서 나왔습니다',
+          body: v.info.spectator ? '연결이 끊긴 동안 관전하던 방에서 나왔습니다.'
+            : '연결이 끊긴 채로 한 판이 지나서 방에서 빠졌습니다. 그 판까지의 손익은 반영되었습니다.',
+          buttons: [{ label: '확인', value: 1, primary: true }],
+        });
+        return;
+      }
       if (this.pendingRoom && !this.view) { Friend.join(this.pendingRoom); this.pendingRoom = null; }
       else Daily.maybeAsk(this.me);
     });

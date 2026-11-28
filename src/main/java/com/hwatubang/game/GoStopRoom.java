@@ -39,7 +39,7 @@ public class GoStopRoom extends Room {
         pause(1500);
         while (true) {
             if (playGame()) return;
-            if (!anyHumanPresent()) return;
+            if (!dropAway()) return;
             pause(3500);
         }
     }
@@ -64,6 +64,7 @@ public class GoStopRoom extends Room {
         ppeokOwner.clear();
         fresh = new HashSet<>();
         startMoney = players.stream().mapToLong(p -> p.money).toArray();
+        markRoundStart();
         turn = starter;
         say(players.get(turn).name + " 님부터 시작합니다" + (nagari > 1 ? " (나가리 ×" + nagari + ")" : ""));
         broadcastState();
