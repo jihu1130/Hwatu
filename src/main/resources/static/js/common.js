@@ -38,8 +38,10 @@ const UI = {
       back.append(box);
       document.body.append(back);
       if (onMount) onMount(box, close);
+      // 첫 버튼에 초점을 주되, 긴 창이 맨 아래로 내려가지 않게 한다 (휴대폰에서 제목이 가려짐)
       const pb = box.querySelector('.btn-primary');
-      if (pb) pb.focus();
+      if (pb) pb.focus({ preventScroll: true });
+      box.scrollTop = 0;
     });
   },
   /** 열린 모달을 모두 닫는다 (서버가 입력 시간을 끝냈을 때) */

@@ -398,7 +398,11 @@ const App = {
   },
 
   bindNet() {
-    Net.on('open', () => { $('#net-dot').className = 'dot on'; $('#net-text').textContent = '서버에 연결됨'; });
+    Net.on('open', () => {
+      $('#net-dot').className = 'dot on';
+      $('#net-text').textContent = '서버에 연결됨';
+      if (!$('#lobby').hidden) setTimeout(() => this.refreshLobby(), 300);
+    });
     Net.on('close', () => { $('#net-dot').className = 'dot'; $('#net-text').textContent = '연결이 끊겨 다시 연결하는 중…'; Match.close(); });
     Net.on('hello', m => {
       this.me = m.me;
