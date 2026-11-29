@@ -62,11 +62,13 @@ public class GoStopRoom extends Room {
             break;
         }
         ppeokOwner.clear();
+        markFloorPpeok();
         fresh = new HashSet<>();
         startMoney = players.stream().mapToLong(p -> p.money).toArray();
         markRoundStart();
         turn = starter;
-        say(players.get(turn).name + " 님부터 시작합니다" + (nagari > 1 ? " (나가리 ×" + nagari + ")" : ""));
+        say(players.get(turn).name + " 님부터 시작합니다" + (nagari > 1 ? " (나가리 ×" + nagari + ")" : "")
+                + (ppeokOwner.isEmpty() ? "" : " · 바닥에 깔린 3장을 먹으면 피를 가져옵니다"));
         broadcastState();
         pause(900);
         for (Player p : players) {
@@ -411,6 +413,16 @@ public class GoStopRoom extends Room {
         return p.captured.stream().filter(f).map(Card::id).sorted().toList();
     }
 
+    /** 처음 바닥에 깔린 3장 (주인 없는 뻑) */
+    static final int FLOOR_PPEOK = -1;
+
+    /** 처음 깔린 바닥에 같은 월 3장: 뻑처럼 묶어 두고, 먹는 사람이 '뻑 먹기'로 상대마다 피를 1장씩 가져온다 */
+    private void markFloorPpeok() {
+        monthCounts(floor).forEach((m, c) -> {
+            if (c == 3) ppeokOwner.put(m, FLOOR_PPEOK);
+        });
+    }
+
     private int ppeokEat(Player p, int month, List<String> fxs) {
         Integer o = ppeokOwner.remove(month);
         if (o == null) return 0;
@@ -422,11 +434,21 @@ public class GoStopRoom extends Room {
         return 1;
     }
 
-    private static Card takePi(Player o) {
-        Card pick = o.captured.stream().filter(c -> c.type() == 'P' && c.pv() == 1).findFirst()
-                .orElseGet(() -> o.captured.stream().filter(c -> c.type() == 'P').findFirst().orElse(null));
+    /**
+     * 상대 피 1장을 가져온다. 일반 피가 있으면 그것을, 없으면 쌍피를,
+     * 그것도 없으면 지금 쌍피로 세고 있는 국진을 가져온다.
+     */
+    static Card takePi(Player o) {
+        Card pick = pickPi(o.captured, score(o).gukPi());
         if (pick != null) o.captured.remove(pick);
         return pick;
+    }
+
+    static Card pickPi(List<Card> cap, boolean gukAsPi) {
+        for (Card c : cap) if (c.type() == 'P' && c.pv() == 1) return c;
+        for (Card c : cap) if (c.type() == 'P') return c;
+        if (gukAsPi) for (Card c : cap) if (c.gukjin()) return c;
+        return null;
     }
 
     private List<Card> floorOf(int month) {

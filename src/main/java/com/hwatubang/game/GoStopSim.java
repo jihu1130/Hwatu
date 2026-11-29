@@ -273,7 +273,8 @@ public final class GoStopSim {
             for (int o = 0; o < n && steal > 0; o++) {
                 if (o == p) continue;
                 for (int k = 0; k < steal; k++) {
-                    Card pc = takePi(cap[o]);
+                    Card pc = GoStopRoom.pickPi(cap[o], GoStopScore.of(cap[o], guk[o]).gukPi());
+                    if (pc != null) cap[o].remove(pc);
                     if (pc != null) cap[p].add(pc);
                 }
             }
@@ -285,12 +286,5 @@ public final class GoStopSim {
             return o == p ? 2 : 1;
         }
 
-        static Card takePi(List<Card> cap) {
-            Card pick = null;
-            for (Card c : cap) if (c.type() == 'P' && c.pv() == 1) { pick = c; break; }
-            if (pick == null) for (Card c : cap) if (c.type() == 'P') { pick = c; break; }
-            if (pick != null) cap.remove(pick);
-            return pick;
-        }
     }
 }

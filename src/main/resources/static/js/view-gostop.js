@@ -64,13 +64,26 @@ class GoStopView {
   /** 상태가 바뀐 모양을 보고 효과음: 패를 먹으면 두 번 탁, 바닥만 바뀌면 한 번 탁 */
   sound(a, b) {
     const caught = x => x.seats.reduce((n, p) => n + p.captured.length, 0);
+    // 새 판이 시작되면 먹은 패가 모두 비므로, 전체가 줄지 않았을 때만 '피를 뺏겼다'고 본다
+    const stolen = caught(b) >= caught(a) && b.seats.some((p, i) => a.seats[i] && p.captured.length < a.seats[i].captured.length);
+    if (stolen) Sfx.play('steal');
     if (caught(b) > caught(a)) Sfx.play('take');
     else if (a.floor.join() !== b.floor.join()) Sfx.play('slap');
   }
 
+  /** 연출 글자마다 다른 소리 */
+  fxSound(text, cards) {
+    if (cards) return 'special';
+    if (/^\d+고!$/.test(text)) return 'go';
+    if (text === '삼뻑!' || text === '총통!') return 'chongtong';
+    if (text === '뻑 먹기!' || text === '자뻑!') return 'ppeokeat';
+    if (/뻑!$/.test(text)) return 'ppeok';
+    return { '쪽!': 'jjok', '따닥!': 'ttadak', '쓸!': 'sweep', '폭탄!': 'bomb', '흔들기!': 'shake', '스톱!': 'stop', '나가리': 'nagari' }[text] || 'fx';
+  }
+
   onFx(m) {
     const go = /고!$/.test(m.text);
-    Sfx.play(go ? 'go' : /스톱/.test(m.text) ? 'stop' : m.cards ? 'special' : 'fx');
+    Sfx.play(this.fxSound(m.text, m.cards));
     UI.fx(m.text, go ? 'go' : '', m.cards);
   }
 
