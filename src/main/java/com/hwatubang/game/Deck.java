@@ -48,7 +48,9 @@ public final class Deck {
             List<Card> month = CARDS.stream().filter(x -> x.month() == mm).toList();
             s.add(month.stream().filter(x -> x.type() == 'G').findFirst()
                     .orElseGet(() -> month.stream().filter(x -> x.type() == 'Y').findFirst().orElseThrow()));
-            s.add(month.stream().filter(x -> x.type() == 'P').findFirst().orElseThrow());
+            // 피는 쓰지 않는다: 나머지 한 장은 띠 (8월은 띠가 없어 열끗)
+            s.add(month.stream().filter(x -> x.type() == 'T').findFirst()
+                    .orElseGet(() -> month.stream().filter(x -> x.type() == 'Y').findFirst().orElseThrow()));
         }
         SEOTDA = List.copyOf(s);
     }

@@ -22,6 +22,8 @@ public class GoStopRoom extends Room {
     private final Map<Integer, Integer> ppeokOwner = new HashMap<>();
     private Set<Integer> fresh = new HashSet<>();
     private boolean over;
+    /** 이번 판에서 맨 처음 고를 한 사람 (3인 고박은 이 사람이 혼자 낸다) */
+    private Player firstGo;
     private long[] startMoney;
 
     private record Act(Card card, boolean bomb, boolean shake) {}
@@ -47,6 +49,7 @@ public class GoStopRoom extends Room {
     /** true: 누군가 났다(방 끝). false: 나가리(같은 자리로 한 판 더) */
     private boolean playGame() throws InterruptedException {
         over = false;
+        firstGo = null;
         int hs = n == 2 ? 10 : 7, fs = n == 2 ? 8 : 6;
         while (true) {
             List<Card> d = Deck.shuffled(Deck.CARDS);
@@ -71,7 +74,9 @@ public class GoStopRoom extends Room {
                 + (ppeokOwner.isEmpty() ? "" : " · 바닥에 깔린 3장을 먹으면 피를 가져옵니다"));
         broadcastState();
         pause(900);
-        for (Player p : players) {
+        // 두 사람이 총통이면 선부터 차례로 따져 먼저인 사람이 이긴다
+        for (int k = 0; k < n; k++) {
+            Player p = players.get((starter + k) % n);
             Map<Integer, Integer> cnt = monthCounts(p.hand);
             for (var e : cnt.entrySet()) {
                 if (e.getValue() == 4) {
@@ -107,6 +112,7 @@ public class GoStopRoom extends Room {
                 }
                 p.goCount++;
                 p.lastGo = s;
+                if (firstGo == null) firstGo = p;
                 say(p.name + " 님 " + p.goCount + "고!");
                 broadcastState();
                 fx(p.goCount + "고!");
@@ -366,9 +372,15 @@ public class GoStopRoom extends Room {
             floor.remove(c);
             floor.remove(pk);
         }
-        if (floor.isEmpty() && !take.isEmpty() && (!deck.isEmpty() || players.stream().anyMatch(x -> !x.hand.isEmpty()))) {
+        boolean lastCard = p.hand.isEmpty();
+        if (floor.isEmpty() && !take.isEmpty() && !lastCard) {
             steal++;
             fxs.add("쓸!");
+        }
+        // 손에 든 마지막 패로 한 쪽·따닥·쓸·뻑 먹기는 피를 가져오지 않는다
+        if (lastCard && steal > 0) {
+            steal = 0;
+            say(p.name + ": 마지막 패라 피를 가져오지 않습니다");
         }
         for (String t : fxs) fx(t);
         GoStopScore was = score(p);
@@ -482,6 +494,11 @@ public class GoStopRoom extends Room {
         }
     }
 
+    /** 피박: 맞고는 7장 이하, 고스톱은 5장 이하. 한 장도 없으면 피박이 아니다 */
+    static boolean isPibak(int piCount, int players) {
+        return piCount > 0 && piCount <= (players == 2 ? 7 : 5);
+    }
+
     private void finish(Player w, String special) {
         over = true;
         GoStopScore sw = score(w);
@@ -527,7 +544,7 @@ public class GoStopRoom extends Room {
             GoStopScore sl = score(l);
             long lm = mult;
             if (special == null) {
-                if (rules.bak() && sw.pi() > 0 && sl.piCount() > 0 && sl.piCount() < 6) {
+                if (rules.bak() && sw.pi() > 0 && isPibak(sl.piCount(), n)) {
                     lm *= 2;
                     pay.tags.add("피박");
                 }
@@ -544,7 +561,8 @@ public class GoStopRoom extends Room {
             pays.add(pay);
         }
         if (n == 3 && special == null && rules.gobak()) {
-            Pay gb = pays.stream().filter(x -> x.l.goCount > 0).findFirst().orElse(null);
+            Pay gb = pays.stream().filter(x -> x.l == firstGo).findFirst()
+                    .orElseGet(() -> pays.stream().filter(x -> x.l.goCount > 0).findFirst().orElse(null));
             if (gb != null) {
                 long total = pays.stream().mapToLong(x -> x.amt).sum();
                 for (Pay x : pays) {

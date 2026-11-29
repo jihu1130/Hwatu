@@ -90,7 +90,7 @@ const Rank = {
       text = '이번 주 월요일 0시부터 번 머니입니다 (출석 보상 · 충전 제외).';
     } else if (this.tab === 'winrate') {
       rows = this.data.winrate.map(r => `${who(r)}<span class="money">${r.rate}% <small>${fmt(r.games)}판</small></span>`);
-      text = `모든 게임 합쳐 ${this.data.minGames}판 이상 한 사람의 승률입니다.`;
+      text = `화투(맞고·고스톱·섯다) 합쳐 ${this.data.minGames}판 이상 한 사람의 승률입니다.`;
     } else if (this.tab === 'best') {
       rows = this.data.best.map(r => `${who(r)}<span class="money">+${fmt(r.value)}냥</span>`);
       text = '최근 30일 동안 한 판에 가장 많이 딴 머니입니다.';

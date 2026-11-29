@@ -264,11 +264,9 @@ public final class GoStopSim {
                 floor.remove(c);
                 floor.remove(pk);
             }
-            if (floor.isEmpty() && !take.isEmpty()) {
-                boolean more = !deck.isEmpty();
-                for (List<Card> x : hand) if (!x.isEmpty()) more = true;
-                if (more) steal++;
-            }
+            if (floor.isEmpty() && !take.isEmpty()) steal++;
+            // 마지막 패로는 피를 가져오지 않는다
+            if (hand[p].isEmpty()) steal = 0;
             cap[p].addAll(take);
             for (int o = 0; o < n && steal > 0; o++) {
                 if (o == p) continue;

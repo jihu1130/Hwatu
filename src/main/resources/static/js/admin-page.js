@@ -148,7 +148,7 @@ const Ad = {
       $('#ad-u-count').textContent = `${FILTER_LABEL[u.filter]} ${fmt(res.total)}명${u.q ? ` · "${u.q}" 검색` : ''}`;
       const tb = $('#ad-u-rows');
       tb.innerHTML = '';
-      if (!res.items.length) tb.innerHTML = '<tr><td colspan="7" class="ad-empty">찾는 사용자가 없습니다</td></tr>';
+      if (!res.items.length) tb.innerHTML = '<tr><td colspan="8" class="ad-empty">찾는 사용자가 없습니다</td></tr>';
       res.items.forEach(x => tb.append(this.userRow(x)));
       this.pager(res);
     } catch (e) { this.fail(e); }
@@ -162,12 +162,14 @@ const Ad = {
       const t = s.w + s.l;
       return t ? `${s.w}승 ${s.l}패 <small>${Math.round(s.w / t * 100)}%</small>` : '<small>-</small>';
     };
+    const trump = ['blackjack', 'baccarat', 'holdem'].reduce((a, k) => ({ w: a.w + x.stats[k].w, l: a.l + x.stats[k].l }), { w: 0, l: 0 });
     tr.innerHTML = `
       <td><div class="ad-user"><span class="av">${x.avatar}</span><div><b>${esc(x.nickname)}</b><small>${esc(x.username)} · #${x.id}</small></div></div></td>
       <td class="r num">${fmt(x.money)}</td>
       <td class="num">${rec(x.stats.matgo)}</td>
       <td class="num">${rec(x.stats.gostop)}</td>
       <td class="num">${rec(x.stats.seotda)}</td>
+      <td class="num">${rec(trump)}</td>
       <td>${tagsOf(x) || '<small>-</small>'}</td>
       <td class="num"><small>${fmtDate(x.createdAt)}</small></td>`;
     const open = () => this.openUser(x.id);
@@ -211,7 +213,7 @@ const Ad = {
           <div><b>${esc(x.nickname)}</b><small>${esc(x.username)} · #${x.id} · 가입 ${fmtDate(x.createdAt, true)}</small><div class="ad-tags">${tagsOf(x)}</div></div>
         </div>
         <div class="ad-d-money"><small>머니</small><b>${fmt(x.money)}<span>냥</span></b></div>
-        <table class="ad-d-rec">${line('맞고', st.matgo)}${line('고스톱', st.gostop)}${line('섯다', st.seotda)}</table>
+        <table class="ad-d-rec">${Object.entries(GAME_TITLES).map(([k, t]) => line(t, st[k])).join('')}</table>
         <div class="ad-d-row"><button class="btn-ghost small" data-h="1">📜 최근 판 기록 보기</button></div>
         ${x.busy ? '<p class="ad-note">지금 게임 중이거나 매칭 중이라 머니와 닉네임은 바꿀 수 없습니다.</p>' : ''}
         <div class="ad-d-group">
@@ -291,7 +293,7 @@ const Ad = {
         return nx;
       }
       if (a === 'stats') {
-        if (!await confirmBox(`${name} 님의 전적을 초기화할까요?`, '맞고 · 고스톱 · 섯다 승패가 모두 0이 됩니다. 되돌릴 수 없습니다.')) return null;
+        if (!await confirmBox(`${name} 님의 전적을 초기화할까요?`, '화투와 트럼프의 모든 게임 승패가 0이 됩니다. 되돌릴 수 없습니다.')) return null;
         const nx = await API.post(`/api/admin/users/${x.id}/reset-stats`);
         UI.toast('전적을 초기화했습니다');
         return nx;

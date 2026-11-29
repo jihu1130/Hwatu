@@ -31,6 +31,10 @@ public class SeotdaRoom extends Room {
     private boolean reveal, over;
     private Player turnP;
     private final Map<Player, Long> roundStart = new HashMap<>();
+    /** 이번 판에 건 돈 (재경기까지 이어서 센다). 합은 늘 pot과 같다 */
+    private final Map<Player, Long> paid = new HashMap<>();
+    /** 무승부 재경기에 들지 못한 사람의 패 이름 (기록용) */
+    private final Map<Player, String> outHand = new HashMap<>();
 
     /** 나간 사람 자리를 채울 AI 실력 (null이면 섞어서) */
     private final String aiLevel;
@@ -104,14 +108,16 @@ public class SeotdaRoom extends Room {
     private void round(List<Player> carry) throws InterruptedException {
         over = false;
         if (carry == null) {
-            dealer = (dealer + 1) % players.size();
             pot = 0;
+            paid.clear();
+            outHand.clear();
             inHand = new ArrayList<>(players);
             roundStart.clear();
             for (Player p : inHand) {
                 roundStart.put(p, p.money);
                 p.money -= ante;
                 pot += ante;
+                paid.put(p, ante);
             }
         } else {
             inHand = new ArrayList<>(carry);
@@ -120,7 +126,7 @@ public class SeotdaRoom extends Room {
             p.cards = new ArrayList<>();
             p.folded = !inHand.contains(p);
             p.sitout = !inHand.contains(p);
-            p.allin = false;
+            p.allin = p.money <= 0;
             p.lastAct = "";
             p.ev = null;
             p.won = false;
@@ -276,6 +282,7 @@ public class SeotdaRoom extends Room {
             p.money -= pay;
             pot += pay;
             con.merge(p, pay, Long::sum);
+            paid.merge(p, pay, Long::sum);
             if (con.get(p) > cur) {
                 cur = con.get(p);
                 raised.add(p);
@@ -352,32 +359,40 @@ public class SeotdaRoom extends Room {
                     return;
                 }
             }
-            int top = live.stream().mapToInt(x -> x.ev.v()).max().orElse(0);
-            for (Player p : live) {
-                p.eff = p.ev.v();
-                if ("ttaengjabi".equals(p.ev.sp()) && top >= 801 && top <= 809) p.eff = 809.5;
-                if ("amhaeng".equals(p.ev.sp()) && top == 900) p.eff = 950;
+            winners = best(live);
+            if (winners.size() > 1) {
+                List<Player> tied = List.copyOf(winners);
+                fx("무승부! 재경기");
+                pause(600);
+                for (Player p : live) if (!tied.contains(p)) outHand.put(p, p.ev.name());
+                settleAbove(paid, tied, live).forEach((p, v) -> {
+                    p.money += v;
+                    pot -= v;
+                });
+                round(tied);
+                return;
             }
-            double best = live.stream().mapToDouble(x -> x.eff).max().orElse(0);
-            winners = live.stream().filter(x -> x.eff == best).toList();
+            Map<Player, Double> eff = effs(live);
+            for (Player p : live) p.eff = eff.get(p);
             Player w0 = winners.get(0);
             reason = w0.ev.name();
             if (w0.eff != w0.ev.v()) fx(w0.ev.name() + "!", cardIds(w0));
             else if (w0.ev.v() >= 650) fx(w0.ev.name(), cardIds(w0));
         }
-        long share = pot / winners.size();
-        for (Player w : winners) {
-            w.money += share;
-            w.won = true;
-        }
-        winners.get(0).money += pot - share * winners.size();
-        long won = pot;
+        Player winner = winners.get(0);
+        Map<Player, Long> get = split(paid, live);
+        get.forEach((p, v) -> p.money += v);
+        winner.won = true;
+        long won = get.getOrDefault(winner, 0L);
         pot = 0;
         over = true;
-        for (Player p : inHand) {
-            if (p.ai) continue;
-            String mine = p.folded ? "다이" : p.ev != null ? p.ev.name() : "";
-            String note = p.won ? reason : mine + (mine.isEmpty() ? "" : " · ") + "승자 " + winners.get(0).name + " (" + reason + ")";
+        // 이긴 사람이 다음 판 선 (order()는 dealer 다음 자리부터)
+        dealer = (winner.seat - 1 + players.size()) % players.size();
+        // 재경기에서 빠진 사람도 이번 판에 돈을 걸었으므로 함께 저장한다
+        for (Player p : players) {
+            if (p.ai || !roundStart.containsKey(p)) continue;
+            String mine = outHand.containsKey(p) ? outHand.get(p) : p.folded ? "다이" : p.ev != null ? p.ev.name() : "";
+            String note = p.won ? reason : mine + (mine.isEmpty() ? "" : " · ") + "승자 " + winner.name + " (" + reason + ")";
             java.util.Set<String> feats = new HashSet<>();
             if (p.won && p.ev != null) {
                 if ("38광땡".equals(p.ev.name())) feats.add("gwang38");
@@ -386,8 +401,65 @@ public class SeotdaRoom extends Room {
             }
             host.persist(p, this, p.won, note, feats);
         }
-        say(winners.stream().map(p -> p.name).collect(Collectors.joining(", ")) + " 님 승리 (" + reason + ") · " + fmt(won) + "냥 · 5초 뒤 다음 판");
+        say(winner.name + " 님 승리 (" + reason + ") · " + fmt(won) + "냥 · 5초 뒤 다음 판");
         broadcastState();
+    }
+
+    /** 이 사람들끼리 겨룰 때의 패 세기 (땡잡이·암행어사가 잡으면 올라간다) */
+    static Map<Player, Double> effs(List<Player> ps) {
+        int top = ps.stream().mapToInt(x -> x.ev.v()).max().orElse(0);
+        Map<Player, Double> m = new HashMap<>();
+        for (Player p : ps) {
+            double e = p.ev.v();
+            if ("ttaengjabi".equals(p.ev.sp()) && top >= 801 && top <= 809) e = 809.5;
+            if ("amhaeng".equals(p.ev.sp()) && top == 900) e = 950;
+            m.put(p, e);
+        }
+        return m;
+    }
+
+    static List<Player> best(List<Player> ps) {
+        if (ps.size() == 1) return ps;
+        Map<Player, Double> m = effs(ps);
+        double b = m.values().stream().mapToDouble(x -> x).max().orElse(0);
+        return ps.stream().filter(p -> m.get(p) == b).toList();
+    }
+
+    /**
+     * 건 돈을 층으로 나눠 준다: 올인한 사람은 상대마다 자기가 건 만큼만 가져가고,
+     * 그 위 층은 그만큼 건 사람끼리 겨룬다. 남은 사람이 없는 층은 바로 아래 층을 이긴 사람이 갖는다.
+     */
+    static Map<Player, Long> split(Map<Player, Long> paid, List<Player> live) {
+        Map<Player, Long> get = new HashMap<>();
+        List<Player> last = best(live);
+        long prev = 0;
+        for (long lv : paid.values().stream().filter(v -> v > 0).distinct().sorted().toList()) {
+            long amt = 0;
+            for (long v : paid.values()) amt += Math.min(v, lv) - Math.min(v, prev);
+            List<Player> elig = live.stream().filter(p -> paid.getOrDefault(p, 0L) >= lv).toList();
+            if (!elig.isEmpty()) last = best(elig);
+            long share = amt / last.size();
+            for (Player w : last) get.merge(w, share, Long::sum);
+            get.merge(last.get(0), amt - share * last.size(), Long::sum);
+            prev = lv;
+        }
+        return get;
+    }
+
+    /**
+     * 비긴 사람들이 건 것보다 더 건 돈은 재경기 전에 더 건 사람끼리 먼저 나눈다.
+     * paid에서 그만큼 빼고, 나눠 줄 돈을 돌려준다.
+     */
+    static Map<Player, Long> settleAbove(Map<Player, Long> paid, List<Player> tied, List<Player> live) {
+        long max = tied.stream().mapToLong(p -> paid.getOrDefault(p, 0L)).max().orElse(0);
+        List<Player> others = live.stream().filter(p -> !tied.contains(p) && paid.getOrDefault(p, 0L) > max).toList();
+        if (others.isEmpty()) return Map.of();
+        Map<Player, Long> over = new HashMap<>();
+        paid.forEach((p, v) -> {
+            if (v > max) over.put(p, v - max);
+        });
+        paid.replaceAll((p, v) -> Math.min(v, max));
+        return split(over, others);
     }
 
     @Override

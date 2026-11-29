@@ -1,7 +1,7 @@
 package com.hwatubang.game;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.hwatubang.user.User;
+import com.hwatubang.user.entity.User;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -71,7 +71,7 @@ public class Player {
     public static Player human(User u, Conn c) {
         Player p = new Player(u.id, u.nickname, u.avatar, null, false, 0, u.money);
         p.conn = c;
-        var t = com.hwatubang.achv.AchievementService.def(u.title);
+        var t = com.hwatubang.achv.service.AchievementService.def(u.title);
         p.title = t == null ? null : t.icon() + " " + t.name();
         p.frame = u.frame;
         return p;

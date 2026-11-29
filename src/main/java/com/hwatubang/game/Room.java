@@ -10,8 +10,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * 게임 방. 방마다 가상 스레드 하나에서 게임을 순서대로 진행하고,
@@ -31,9 +34,9 @@ public abstract class Room implements Runnable {
     protected volatile boolean closed;
 
     private final AtomicInteger pidSeq = new AtomicInteger();
-    private volatile Pending pending;
+    private final Map<Player, Pending> pendings = new ConcurrentHashMap<>();
 
-    private record Pending(Player p, Map<String, Object> msg, long deadline) {}
+    private record Pending(Player p, int pid, Map<String, Object> msg, long deadline) {}
 
     protected Room(GameType type, long stake, List<Player> players, RoomHost host) {
         this.type = type;
@@ -236,31 +239,69 @@ public abstract class Room implements Runnable {
     /** 사람에게 묻고 답을 기다린다. 시간이 지나거나 자리를 비우면 null */
     protected JsonNode ask(Player p, String kind, Map<String, Object> data, long timeoutMs) throws InterruptedException {
         if (p.ai || p.left) return null;
+        Pending pd = open(p, kind, data, timeoutMs);
+        try {
+            while (true) {
+                long now = System.currentTimeMillis();
+                if (gaveUp(pd, now)) return null;
+                JsonNode a = p.inbox.poll(Math.min(pd.deadline() - now, 300), TimeUnit.MILLISECONDS);
+                if (a != null && a.path("pid").asInt() == pd.pid()) return a;
+            }
+        } finally {
+            end(pd);
+        }
+    }
+
+    /**
+     * 여러 사람에게 한꺼번에 묻는다. 답하는 대로(시간이 지나거나 자리를 비우면 null) 방 스레드에서 done을 부른다.
+     * AI와 나간 사람에게는 묻지 않고 done도 부르지 않는다.
+     */
+    protected void askAll(List<Player> ps, String kind, Function<Player, Map<String, Object>> data, long timeoutMs,
+                          BiConsumer<Player, JsonNode> done) throws InterruptedException {
+        List<Pending> wait = new ArrayList<>();
+        for (Player p : ps) if (!p.ai && !p.left) wait.add(open(p, kind, data.apply(p), timeoutMs));
+        try {
+            while (!wait.isEmpty()) {
+                for (Pending pd : List.copyOf(wait)) {
+                    JsonNode a = pd.p().inbox.poll();
+                    boolean mine = a != null && a.path("pid").asInt() == pd.pid();
+                    if (!mine && !gaveUp(pd, System.currentTimeMillis())) continue;
+                    wait.remove(pd);
+                    end(pd);
+                    done.accept(pd.p(), mine ? a : null);
+                }
+                if (!wait.isEmpty()) Thread.sleep(60);
+            }
+        } finally {
+            wait.forEach(this::end);
+        }
+    }
+
+    private Pending open(Player p, String kind, Map<String, Object> data, long timeoutMs) {
         p.inbox.clear();
         int pid = pidSeq.incrementAndGet();
-        long deadline = System.currentTimeMillis() + timeoutMs;
         Map<String, Object> m = new LinkedHashMap<>(data);
         m.put("t", "prompt");
         m.put("pid", pid);
         m.put("kind", kind);
-        Pending pd = new Pending(p, m, deadline);
-        pending = pd;
+        Pending pd = new Pending(p, pid, m, System.currentTimeMillis() + timeoutMs);
+        pendings.put(p, pd);
         sendPrompt(pd);
-        try {
-            while (true) {
-                long now = System.currentTimeMillis();
-                if (now >= deadline || p.left) return null;
-                if (!p.online()) {
-                    if (p.goneSince == 0) p.goneSince = now;
-                    if (now - p.goneSince > RECONNECT_GRACE_MS) return null;
-                }
-                JsonNode a = p.inbox.poll(Math.min(deadline - now, 300), TimeUnit.MILLISECONDS);
-                if (a != null && a.path("pid").asInt() == pid) return a;
-            }
-        } finally {
-            pending = null;
-            send(p, Map.of("t", "promptEnd", "pid", pid));
-        }
+        return pd;
+    }
+
+    /** 더 기다리지 않는다: 시간 초과, 나감, 오래 끊김 */
+    private static boolean gaveUp(Pending pd, long now) {
+        Player p = pd.p();
+        if (now >= pd.deadline() || p.left) return true;
+        if (p.online()) return false;
+        if (p.goneSince == 0) p.goneSince = now;
+        return now - p.goneSince > RECONNECT_GRACE_MS;
+    }
+
+    private void end(Pending pd) {
+        pendings.remove(pd.p(), pd);
+        send(pd.p(), Map.of("t", "promptEnd", "pid", pd.pid()));
     }
 
     private void sendPrompt(Pending pd) {
@@ -292,8 +333,8 @@ public abstract class Room implements Runnable {
                 // 게임 스레드가 상태를 바꾸는 중이면 한 번 더
             }
         }
-        Pending pd = pending;
-        if (pd != null && pd.p() == p) sendPrompt(pd);
+        Pending pd = pendings.get(p);
+        if (pd != null) sendPrompt(pd);
     }
 
     public void onDisconnect(Long userId, Conn c) {

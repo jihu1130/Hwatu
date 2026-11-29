@@ -3,8 +3,9 @@ package com.hwatubang.match;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hwatubang.game.Conn;
 import com.hwatubang.game.Stakes;
-import com.hwatubang.user.User;
-import com.hwatubang.user.UserService;
+import com.hwatubang.match.service.MatchService;
+import com.hwatubang.user.entity.User;
+import com.hwatubang.user.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,5 +67,34 @@ class StakeUnlockTest {
         assertThat(match.joinFriend(friend.id, conn(), code)).isNull();
         // 두 명이 차면 바로 시작한다
         assertThat(match.roomOf(friend.id)).isNotNull();
+    }
+
+    @Test
+    void 모든_게임의_전적이_저장된다() {
+        User u = users.guest();
+        for (com.hwatubang.game.GameType t : com.hwatubang.game.GameType.values()) {
+            users.record(u.id, t, true);
+            users.record(u.id, t, false);
+            users.record(u.id, t, false);
+        }
+        assertThat(com.hwatubang.user.controller.AuthController.stats(users.find(u.id).orElseThrow()).values())
+                .hasSize(com.hwatubang.game.GameType.values().length)
+                .allMatch(x -> x.equals(java.util.Map.of("w", 1, "l", 2)));
+    }
+
+    @Test
+    void 트럼프_게임_방이_열린다() {
+        User solo = users.guest(), a = users.guest(), b = users.guest();
+        assertThat(match.join(solo.id, conn(), "blackjack", 1000, 1, null)).isNull();
+        assertThat(match.roomOf(solo.id).type).isEqualTo(com.hwatubang.game.GameType.BLACKJACK);
+        assertThat(match.join(a.id, conn(), "holdem", 1000, 2, null)).isNull();
+        assertThat(match.join(b.id, conn(), "holdem", 1000, 2, null)).isNull();
+        assertThat(match.roomOf(a.id)).isNotNull().isSameAs(match.roomOf(b.id));
+        User host = users.guest();
+        // 친구 방은 1인으로 보내도 둘 이상
+        assertThat(match.createFriend(host.id, conn(), "baccarat", 1000, 1, null, null, null, null)).isNull();
+        assertThat(match.friendLobbyOf(host.id)).containsEntry("size", 2);
+        for (User u : java.util.List.of(solo, a, b)) match.roomOf(u.id).onLeave(u.id);
+        match.cancel(host.id);
     }
 }

@@ -175,14 +175,13 @@ class GoStopView {
       if (!v || v === 'cancel' || this.prompt !== p) return;
       return this.answer({ card: id, bomb: v === 'bomb' });
     }
-    if (inHand === 3 && onFloor === 0 && !(this.shook || new Set()).has(c.m)) {
+    if (inHand === 3 && onFloor === 0) {
       const v = await UI.modal({
         title: '흔들기',
         body: `${c.m}월 패가 3장 있습니다. 흔들면 이번 판에서 이겼을 때 점수가 2배가 됩니다.`,
         buttons: [{ label: '취소', value: 'cancel' }, { label: '그냥 내기', value: 'no' }, { label: '흔들기', value: 'yes', primary: true }],
       });
       if (!v || v === 'cancel' || this.prompt !== p) return;
-      (this.shook = this.shook || new Set()).add(c.m);
       return this.answer({ card: id, shake: v === 'yes' });
     }
     this.answer({ card: id });

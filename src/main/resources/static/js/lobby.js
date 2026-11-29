@@ -1,6 +1,11 @@
 'use strict';
 /* 로비 부가 기능: 출석 보상 · 최근 판 기록 · 친구 방 */
-const GAME_TITLES = { matgo: '맞고', gostop: '고스톱', seotda: '섯다' };
+const GAME_TITLES = { matgo: '맞고', gostop: '고스톱', seotda: '섯다', blackjack: '블랙잭', baccarat: '바카라', holdem: '홀덤' };
+/** 판돈이 게임마다 뜻하는 것 */
+const STAKE_LABEL = { matgo: '점당', gostop: '점당', seotda: '기본 판돈', blackjack: '최소 베팅', baccarat: '최소 베팅', holdem: '빅 블라인드' };
+/** 인원을 고르는 게임과 고를 수 있는 인원 */
+const GAME_SIZES = { seotda: [2, 3, 4, 5], blackjack: [1, 2, 3, 4, 5], baccarat: [1, 2, 3, 4, 5], holdem: [2, 3, 4, 5, 6] };
+const isTrump = g => ['blackjack', 'baccarat', 'holdem'].includes(g);
 
 /* ── 출석 보상 ── */
 const Daily = {
@@ -120,14 +125,13 @@ const Friend = {
     body.innerHTML = `
       <h4>새 방 만들기</h4>
       <div class="fr-row"><span class="fr-l">게임</span>
-        <div class="seg" data-f="game" role="group" aria-label="게임">${Object.entries(GAME_TITLES).map(([k, t]) =>
+        <div class="seg fr-games" data-f="game" role="group" aria-label="게임">${Object.entries(GAME_TITLES).map(([k, t]) =>
           `<button type="button" data-v="${k}" class="${k === this.game ? 'on' : ''}" aria-pressed="${k === this.game}">${t}</button>`).join('')}</div></div>
       <div class="fr-row"><span class="fr-l">판돈</span>
         <div class="seg" data-f="stake" role="group" aria-label="판돈">${stakes.map(s =>
           `<button type="button" data-v="${s}" class="${s === App.stake ? 'on' : ''}" aria-pressed="${s === App.stake}">${won(s)}</button>`).join('')}</div></div>
       <div class="fr-row fr-size"><span class="fr-l">인원</span>
-        <div class="seg" data-f="size" role="group" aria-label="섯다 인원">${[2, 3, 4, 5].map(n =>
-          `<button type="button" data-v="${n}" class="${n === App.sdCount ? 'on' : ''}" aria-pressed="${n === App.sdCount}">${n}</button>`).join('')}</div></div>
+        <div class="seg" data-f="size" role="group" aria-label="인원"></div></div>
       <div class="fr-row fr-gs"><span class="fr-l">나기</span>
         <div class="seg" data-f="win" role="group" aria-label="나는 점수"></div></div>
       <div class="fr-row fr-gs"><span class="fr-l">규칙</span>
@@ -146,7 +150,7 @@ const Friend = {
         <button type="button" class="btn-ghost" data-f="watch">관전하기</button>
       </form>
       <p class="note">관전은 이미 시작한 친구 방을 구경만 하는 것입니다. 손패는 보이지 않습니다.</p>`;
-    const pick = { game: this.game, stake: App.stake, size: App.sdCount, ai: App.aiLevel, win: null };
+    const pick = { game: this.game, stake: App.stake, size: null, ai: App.aiLevel, win: null };
     /** 나는 점수 버튼: 맞고 7·5점, 고스톱 3·5점 */
     const drawWin = () => {
       const opts = pick.game === 'matgo' ? [7, 5] : [3, 5];
@@ -155,12 +159,21 @@ const Friend = {
       seg.innerHTML = opts.map(w => `<button type="button" data-v="${w}" class="${w === pick.win ? 'on' : ''}" aria-pressed="${w === pick.win}">${w}점${w === opts[0] ? ' (기본)' : ''}</button>`).join('');
       seg.querySelectorAll('button').forEach(b => { b.onclick = () => { pick.win = +b.dataset.v; drawWin(); }; });
     };
-    const showSize = () => {
-      body.querySelector('.fr-size').hidden = pick.game !== 'seotda';
-      body.querySelectorAll('.fr-gs').forEach(r => { r.hidden = pick.game === 'seotda'; });
-      if (pick.game !== 'seotda') drawWin();
+    /** 인원 버튼: 게임마다 다르고, 친구 방은 둘 이상 */
+    const drawSize = () => {
+      const opts = GAME_SIZES[pick.game].filter(n => n >= 2);
+      if (!opts.includes(pick.size)) pick.size = opts.includes(App.counts[pick.game]) ? App.counts[pick.game] : opts[0];
+      const seg = body.querySelector('[data-f=size]');
+      seg.innerHTML = opts.map(n => `<button type="button" data-v="${n}" class="${n === pick.size ? 'on' : ''}" aria-pressed="${n === pick.size}">${n}</button>`).join('');
+      seg.querySelectorAll('button').forEach(b => { b.onclick = () => { pick.size = +b.dataset.v; drawSize(); }; });
     };
-    body.querySelectorAll('.seg[data-f]:not([data-f=win])').forEach(seg => seg.querySelectorAll('button').forEach(b => {
+    const showSize = () => {
+      const gs = pick.game === 'matgo' || pick.game === 'gostop';
+      body.querySelector('.fr-size').hidden = gs;
+      body.querySelectorAll('.fr-gs').forEach(r => { r.hidden = !gs; });
+      if (gs) drawWin(); else drawSize();
+    };
+    body.querySelectorAll('.seg[data-f]:not([data-f=win]):not([data-f=size])').forEach(seg => seg.querySelectorAll('button').forEach(b => {
       b.onclick = () => {
         seg.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
         const f = seg.dataset.f;
@@ -174,7 +187,7 @@ const Friend = {
       onMount: (box, close) => {
         body.querySelector('[data-f=create]').onclick = () => {
           this.game = pick.game;
-          const gs = pick.game !== 'seotda';
+          const gs = pick.game === 'matgo' || pick.game === 'gostop';
           const msg = {
             t: 'friendCreate', game: pick.game, stake: pick.stake, size: gs ? 2 : pick.size, ai: pick.ai || null,
             win: gs ? pick.win : null,
@@ -241,7 +254,7 @@ const Friend = {
     }
     Match.size = m.size;
     el.querySelector('.mtitle').textContent = `친구 방 · ${GAME_TITLES[m.game]}`;
-    el.querySelector('.fr-sub').textContent = [`${m.game === 'seotda' ? '기본 판돈' : '점당'} ${fmt(m.stake)}냥`, `${m.size}인`,
+    el.querySelector('.fr-sub').textContent = [`${STAKE_LABEL[m.game]} ${fmt(m.stake)}냥`, `${m.size}인`,
       m.rules, `AI ${m.ai || '섞어서'}`].filter(Boolean).join(' · ');
     el.querySelector('.fr-code').textContent = m.code;
     el.querySelector('[data-c=code]').onclick = () => this.copy(m.code, '방 코드를 복사했습니다');

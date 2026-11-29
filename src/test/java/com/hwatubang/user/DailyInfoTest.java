@@ -1,5 +1,7 @@
 package com.hwatubang.user;
 
+import com.hwatubang.user.entity.User;
+import com.hwatubang.user.service.UserService;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;

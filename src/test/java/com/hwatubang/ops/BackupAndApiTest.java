@@ -82,7 +82,7 @@ class BackupAndApiTest {
         ResponseEntity<String> g = http.postForEntity("/api/auth/guest", null, String.class);
         guest.add(HttpHeaders.COOKIE, g.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0]);
         Map<String, Object> a = http.exchange("/api/me/achievements", HttpMethod.GET, new HttpEntity<>(guest), Map.class).getBody();
-        assertThat((List<?>) a.get("items")).hasSize(15);
+        assertThat((List<?>) a.get("items")).hasSize(19);
         // 얻지 않은 업적은 칭호로 달 수 없다
         HttpHeaders json = new HttpHeaders();
         json.putAll(guest);

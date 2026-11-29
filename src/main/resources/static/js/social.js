@@ -77,7 +77,7 @@ const Profile = {
           <div><b>${esc(p.nickname)}</b>${p.title ? `<em class="my-title">${esc(p.title)}</em>` : ''}
             <span class="pf-st st-${p.status}">${STATUS[p.status]}</span>
             <p>${p.bio ? esc(p.bio) : '<span class="muted">소개가 없습니다</span>'}</p></div></div>
-        <table class="pf-rec">${rec('맞고', p.stats.matgo)}${rec('고스톱', p.stats.gostop)}${rec('섯다', p.stats.seotda)}</table>
+        <table class="pf-rec">${Object.entries(GAME_TITLES).map(([k, t]) => rec(t, p.stats[k])).join('')}</table>
         <p class="pf-meta">🏅 업적 ${p.achv} / ${p.achvTotal}${p.guest ? ' · 손님 계정' : ''}</p>
         <div class="pf-act">${act}</div>`;
       body.querySelectorAll('[data-a]').forEach(b => {
@@ -213,7 +213,7 @@ const Friends = {
     Net.on('friendOk', m => { Sfx.play('pop'); UI.toast(`${m.from.nickname} 님과 친구가 되었습니다`, 3000); Friends.badge(); });
     Net.on('invite', async m => {
       Sfx.play('match');
-      const what = `${GAME_TITLES[m.game]} · ${m.game === 'seotda' ? '기본 판돈' : '점당'} ${fmt(m.stake)}냥 · ${m.people}/${m.size}명`;
+      const what = `${GAME_TITLES[m.game]} · ${STAKE_LABEL[m.game]} ${fmt(m.stake)}냥 · ${m.people}/${m.size}명`;
       if (App.view || Match.el) { UI.toast(`${m.from.nickname} 님이 친구 방(${GAME_TITLES[m.game]})에 초대했습니다 · 코드 ${m.code}`, 5000); return; }
       const v = await UI.modal({
         title: '📨 친구 방 초대',
