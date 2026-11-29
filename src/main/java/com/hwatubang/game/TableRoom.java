@@ -3,6 +3,7 @@ package com.hwatubang.game;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +31,11 @@ public abstract class TableRoom extends Room {
 
     protected abstract void round() throws InterruptedException;
 
+    /** 다음 판까지 쉬는 시간(초) */
+    protected int rest() {
+        return 5;
+    }
+
     @Override
     protected void play() throws InterruptedException {
         pause(1800);
@@ -40,7 +46,7 @@ public abstract class TableRoom extends Room {
             round();
             if (!dropAway()) return;
             kickIdle();
-            for (int s = 0; s < 5; s++) {
+            for (int s = 0; s < rest(); s++) {
                 if (!anyHumanPresent()) return;
                 pause(1000);
             }
@@ -49,6 +55,7 @@ public abstract class TableRoom extends Room {
 
     /** 자리 정리: 나간 사람 · 머니가 모자란 사람을 AI로 바꾼다. 사람이 없으면 false */
     private boolean prepareRound() {
+        List<String> swaps = new ArrayList<>();
         Set<String> used = players.stream().map(p -> p.name).collect(Collectors.toCollection(HashSet::new));
         for (int i = 0; i < players.size(); i++) {
             Player p = players.get(i);
@@ -58,7 +65,9 @@ public abstract class TableRoom extends Room {
             ai.seat = i;
             players.set(i, ai);
             idle.remove(p);
+            swaps.add(swapText(p, ai));
         }
+        tellSwaps(swaps);
         return anyHumanPresent();
     }
 

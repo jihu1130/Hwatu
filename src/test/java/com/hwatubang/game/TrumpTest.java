@@ -211,6 +211,35 @@ class TrumpTest {
     }
 
     @Test
+    void 머니가_떨어진_AI는_새_AI로_바뀐다() throws Exception {
+        List<String> infos = new java.util.concurrent.CopyOnWriteArrayList<>();
+        Player me = new Player(9L, "사람", "🙂", null, false, 0, 60_000), poor = ai("거지", 19_999);
+        WebSocketSession s = mock(WebSocketSession.class);
+        when(s.isOpen()).thenReturn(true);
+        doAnswer(inv -> {
+            JsonNode m = OM.readTree(((TextMessage) inv.getArgument(0)).getPayload());
+            if (m.path("t").asText().equals("info")) infos.add(m.path("text").asText());
+            return null;
+        }).when(s).sendMessage(any());
+        me.conn = new Conn(s, OM, 9L);
+        List<Player> seen = new ArrayList<>();
+        BlackjackRoom r = new BlackjackRoom(1000, List.of(me, poor), new Host(), null) {
+            @Override
+            protected void pause(long ms) {}
+
+            @Override
+            protected void round() {
+                seen.addAll(players);
+                me.left = true;
+            }
+        };
+        r.play();
+        assertThat(seen).hasSize(2).doesNotContain(poor);
+        assertThat(seen.get(1).money).isGreaterThanOrEqualTo(20_000);
+        assertThat(infos).singleElement().asString().startsWith("거지 님이 머니가 떨어져");
+    }
+
+    @Test
     void 블랙잭_여러_판() throws Exception {
         run((ps, h) -> new BlackjackRoom(1000, ps, h, null) {
             @Override
@@ -220,7 +249,7 @@ class TrumpTest {
 
     @Test
     void 바카라_여러_판() throws Exception {
-        run((ps, h) -> new BaccaratRoom(1000, ps, h, null) {
+        run((ps, h) -> new BaccaratRoom(1000, ps.subList(0, 1), h, null) {
             @Override
             protected void pause(long ms) {}
         }, false);

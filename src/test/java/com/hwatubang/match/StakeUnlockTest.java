@@ -92,7 +92,13 @@ class StakeUnlockTest {
         assertThat(match.roomOf(a.id)).isNotNull().isSameAs(match.roomOf(b.id));
         User host = users.guest();
         // 친구 방은 1인으로 보내도 둘 이상
-        assertThat(match.createFriend(host.id, conn(), "baccarat", 1000, 1, null, null, null, null)).isNull();
+        assertThat(match.createFriend(host.id, conn(), "baccarat", 1000, 2, null, null, null, null)).as("바카라는 친구 방이 없다").contains("따로");
+        // 바카라는 인원을 크게 보내도 저마다 바로 자기 테이블에서 시작한다
+        User x = users.guest(), y = users.guest();
+        for (User u : java.util.List.of(x, y)) assertThat(match.join(u.id, conn(), "baccarat", 1000, 3, null)).isNull();
+        assertThat(match.roomOf(x.id)).isNotNull().isNotSameAs(match.roomOf(y.id));
+        for (User u : java.util.List.of(x, y)) match.roomOf(u.id).onLeave(u.id);
+        assertThat(match.createFriend(host.id, conn(), "blackjack", 1000, 1, null, null, null, null)).isNull();
         assertThat(match.friendLobbyOf(host.id)).containsEntry("size", 2);
         for (User u : java.util.List.of(solo, a, b)) match.roomOf(u.id).onLeave(u.id);
         match.cancel(host.id);

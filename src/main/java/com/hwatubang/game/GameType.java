@@ -41,8 +41,9 @@ public enum GameType {
         return switch (this) {
             case MATGO -> 2;
             case GOSTOP -> 3;
+            case BACCARAT -> 1;   // 겨루는 상대가 없으므로 저마다 자기 테이블에서
             case SEOTDA -> Math.clamp(want, 2, 5);
-            case BLACKJACK, BACCARAT -> Math.clamp(want, 1, 5);
+            case BLACKJACK -> Math.clamp(want, 1, 5);
             case HOLDEM -> Math.clamp(want, 2, 6);
         };
     }

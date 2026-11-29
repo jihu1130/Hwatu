@@ -333,6 +333,7 @@ public class MatchService implements RoomHost {
         try {
             // 친구 방은 둘 이상
             Key key = keyOf(game, stake, Math.max(2, size));
+            if (key.size() < 2) throw new Refuse(key.type().title + "는 저마다 따로 하는 게임이라 친구 방이 없습니다.");
             User u = opener(userId, key);
             cancel(userId);
             GoStopRules rules = !key.type().goStop() ? null : GoStopRules.of(key.size(), winScore, bak, gobak);

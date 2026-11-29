@@ -71,6 +71,7 @@ public class SeotdaRoom extends Room {
     /** 자리 정리: 나간 사람·돈 없는 사람을 AI로 바꾼다. 사람이 없으면 false */
     private boolean prepareRound() {
         Set<String> used = players.stream().map(p -> p.name).collect(Collectors.toCollection(HashSet::new));
+        List<String> swaps = new ArrayList<>();
         for (int i = 0; i < players.size(); i++) {
             Player p = players.get(i);
             boolean replace = false;
@@ -85,9 +86,10 @@ public class SeotdaRoom extends Room {
                 Player ai = AiFactory.make(stake, used, aiLevel);
                 ai.seat = i;
                 players.set(i, ai);
-                say(p.name + " 님이 나가고 " + ai.name + " 님이 들어왔습니다");
+                swaps.add(swapText(p, ai));
             }
         }
+        tellSwaps(swaps);
         return anyHumanPresent();
     }
 

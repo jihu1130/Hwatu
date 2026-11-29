@@ -172,6 +172,12 @@ class TrumpView {
 
 /* ---------- 블랙잭 ---------- */
 class BlackjackView extends TrumpView {
+  sound(a, b) {
+    const busts = s => s.seats.reduce((n, p) => n + p.hands.filter(h => h.bust).length, 0);
+    if (!b.over && busts(b) > busts(a)) Sfx.play('die');
+    else super.sound(a, b);
+  }
+
   cardCount(s) { return s.dealer.filter(x => x >= 0).length + s.seats.reduce((n, p) => n + p.hands.reduce((k, h) => k + h.cards.length, 0), 0); }
   betSum(s) { return s.seats.reduce((n, p) => n + p.insurance + p.hands.reduce((k, h) => k + h.bet, 0), 0); }
 
@@ -183,10 +189,18 @@ class BlackjackView extends TrumpView {
 
   drawCenter(c, s) {
     c.innerHTML = `<div class="tp-dealer"><span class="tp-lab">딜러${s.dealerTotal != null ? ` <b>${s.dealerTotal}</b>` : ''}</span></div>`;
-    c.firstElementChild.append(s.dealer.length ? TC.row(s.dealer) : TC.row([-1, -1], 'ghost'));
+    const row = s.dealer.length ? TC.row(s.dealer) : TC.row([-1, -1], 'ghost');
+    if (s.dealerBust) this.stampBust(row);
+    c.firstElementChild.append(row);
   }
 
-  fillSeat(box, p) {
+  /** 21을 넘은 패: 카드를 어둡게 하고 도장을 찍는다 */
+  stampBust(row) {
+    row.classList.add('bust');
+    row.insertAdjacentHTML('beforeend', '<span class="bust-mark">버스트</span>');
+  }
+
+  fillSeat(box, p, seat, d) {
     if (!p.hands.length) {
       box.innerHTML = `<p class="tp-wait">${this.s.over || p.decided ? '이번 판은 쉽니다' : '베팅 중…'}</p>`;
       return;
@@ -197,11 +211,14 @@ class BlackjackView extends TrumpView {
       const e = document.createElement('div');
       e.className = 'bj-hand' + (h.active ? ' active' : '');
       const good = h.result === '승' || h.result === '블랙잭';
-      e.append(TC.row(h.cards, 'lap'));
-      e.insertAdjacentHTML('beforeend', `<div class="bj-info">${h.total != null ? `<b>${h.natural ? '블랙잭' : h.total}</b>` : ''}<small>${fmt(h.bet)}냥</small>${h.result ? `<span class="tp-res ${good ? 'up' : h.result === '무승부' ? '' : 'down'}">${h.result}</span>` : ''}</div>`);
+      const cards = TC.row(h.cards, 'lap');
+      if (h.bust) this.stampBust(cards);
+      e.append(cards);
+      e.insertAdjacentHTML('beforeend', `<div class="bj-info">${h.total != null ? `<b>${h.natural ? '블랙잭' : h.total}</b>` : ''}<small>${fmt(h.bet)}냥</small>${h.result && !h.bust ? `<span class="tp-res ${good ? 'up' : h.result === '무승부' ? '' : 'down'}">${h.result}</span>` : ''}</div>`);
       row.append(e);
     });
     box.append(row);
+    if (p.hands.every(h => h.bust)) d.classList.add('busted');
     if (p.insurance) box.insertAdjacentHTML('beforeend', `<small class="tp-ins">보험 ${fmt(p.insurance)}냥</small>`);
   }
 
@@ -238,7 +255,15 @@ class BaccaratView extends TrumpView {
       const d = document.createElement('div');
       d.className = `bac-side bac-${k}` + (s.winner === k ? ' win' : '');
       d.innerHTML = `<span class="tp-lab">${name}${total != null ? ` <b>${total}</b>` : ''}</span>`;
-      d.append(ids.length ? TC.row(ids) : TC.row([-1, -1], 'ghost'));
+      // 세 번째 장은 처음 두 장 바깥쪽(플레이어는 왼쪽, 뱅커는 오른쪽)에 눕혀 놓는다
+      const third = document.createElement('div');
+      third.className = 'bac-third' + (ids.length > 2 ? '' : ' empty');
+      if (ids.length > 2) third.append(TC.el(ids[2])); else third.textContent = '추가';
+      const cards = document.createElement('div');
+      cards.className = 'bac-cards';
+      cards.append(ids.length ? TC.row(ids.slice(0, 2)) : TC.row([-1, -1], 'ghost'));
+      cards[k === 'p' ? 'prepend' : 'append'](third);
+      d.append(cards);
       return d;
     };
     const t = document.createElement('div');

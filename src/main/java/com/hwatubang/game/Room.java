@@ -186,6 +186,15 @@ public abstract class Room implements Runnable {
         for (Conn c : spectators) c.send(m);
     }
 
+    /** 자리 주인이 AI로 바뀐 것을 알리는 글 (AI는 머니가 모자라면 새 AI와 바뀐다) */
+    protected static String swapText(Player out, Player in) {
+        return out.name + (out.ai ? " 님이 머니가 떨어져 나가고 " : " 님이 나가고 ") + in.name + " 님이 들어왔습니다";
+    }
+
+    protected void tellSwaps(List<String> texts) {
+        if (!texts.isEmpty()) broadcast(Map.of("t", "info", "text", String.join(" · ", texts)));
+    }
+
     protected void say(String text) {
         msg = text;
     }

@@ -193,8 +193,10 @@ public class BlackjackRoom extends TableRoom {
                 pause(350);
             }
             h.done = true;
+            boolean bust = h.total() > 21;
+            if (bust) say(p.name + " 님 버스트!");
             broadcastState();
-            pause(250);
+            pause(bust ? 900 : 250);
         }
         s.active = -1;
     }
@@ -296,6 +298,7 @@ public class BlackjackRoom extends TableRoom {
         List<Integer> ids = new ArrayList<>(TCard.ids(open));
         while (ids.size() < d.size()) ids.add(-1);
         v.put("dealer", ids);
+        v.put("dealerBust", value(open) > 21);
         v.put("dealerTotal", open.isEmpty() ? null : value(open));
         List<Map<String, Object>> out = new ArrayList<>();
         for (Player p : List.copyOf(players)) {
@@ -308,6 +311,7 @@ public class BlackjackRoom extends TableRoom {
                 x.put("cards", TCard.ids(cs));
                 x.put("total", cs.isEmpty() ? null : value(cs));
                 x.put("natural", !h.split && cs.size() == 2 && value(cs) == 21);
+                x.put("bust", !cs.isEmpty() && value(cs) > 21);
                 x.put("bet", h.bet);
                 x.put("result", h.result);
                 x.put("active", p == turnP && hs.size() == s.active);

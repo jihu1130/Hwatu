@@ -935,7 +935,7 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
 .tp .up { color: #7fe0a0; }
 .tp .down { color: #ff9a8f; }
 .tp-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 130px; }
-.tp-center .tcard { --tw: clamp(48px, 6vw, 68px); }
+.tp-center .tcard, .bac-third { --tw: clamp(48px, 6vw, 68px); }
 .tp-lab { color: var(--muted); font-weight: 700; }
 .tp-lab b { font-family: var(--f-display); font-weight: 400; font-size: 24px; color: var(--gold); margin-left: 4px; }
 .tp-dealer { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -948,6 +948,14 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
 .bj-hands { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 .bj-hand { padding: 5px; border-radius: 10px; border: 1px solid transparent; }
 .bj-hand.active { border-color: var(--gold); background: rgba(230, 187, 76, .1); }
+.tcards.bust { position: relative; }
+.tcards.bust .tcard { filter: grayscale(1) brightness(.5); }
+.bust-mark {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-10deg); z-index: 2;
+  padding: 2px 10px; border: 2px solid #ff6b5e; border-radius: 8px; background: rgba(60, 8, 4, .88); color: #ff9a8f;
+  font-weight: 900; font-size: 17px; white-space: nowrap;
+}
+.tp-seat.busted { border-color: #a8433a; background: rgba(90, 16, 10, .35); }
 .bj-info { display: flex; gap: 8px; align-items: baseline; justify-content: center; margin-top: 4px; }
 .bj-info b { font-family: var(--f-display); font-weight: 400; font-size: 18px; }
 .bj-info small, .tp-ins { color: var(--gold); font-weight: 700; font-size: 12px; }
@@ -956,6 +964,10 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
 .bac-table { display: flex; gap: clamp(14px, 5vw, 60px); justify-content: center; }
 .bac-side { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; border-radius: 14px; border: 2px solid transparent; min-width: 0; }
 .bac-side.win { border-color: var(--gold); background: rgba(230, 187, 76, .1); }
+.bac-cards { display: flex; align-items: center; gap: 10px; }
+.bac-third { position: relative; flex: none; width: calc(var(--tw) * 1.4); height: var(--tw); }
+.bac-third .tcard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(90deg); }
+.bac-third.empty { display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 12px; }
 .bac-p .tp-lab { color: #8fb8ff; }
 .bac-b .tp-lab { color: #ff9a8f; }
 .bac-road {
@@ -1016,6 +1028,7 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
   .tp-opps .tcard { --tw: 27px; }
   .tp-opps .bj-hands { gap: 4px; }
   .tp-opps .bj-hand { padding: 2px; }
+  .tp-opps .bust-mark { font-size: 12px; padding: 1px 6px; }
   .tp-opps .bj-info { gap: 5px; margin-top: 2px; }
   .tp-opps .bj-info b { font-size: 14px; }
   .tp-opps .bj-info small { font-size: 10.5px; }
@@ -1023,10 +1036,11 @@ button:focus-visible, input:focus-visible, .card:focus-visible { outline: 2px so
   .tp-opps .hd-hand { font-size: 13px; min-height: 0; }
   .tp-center { flex: 1 0 auto; min-height: 0; gap: 8px; }
   .tp-center .tcard { --tw: 46px; }
-  .tp-baccarat .tp-center .tcard { --tw: 40px; }
+  .tp-baccarat .tp-center .tcard, .tp-baccarat .bac-third { --tw: 40px; }
   .tp-center .tcards { gap: 4px; }
   .bac-table { gap: 8px; }
-  .bac-side { padding: 6px; }
+  .bac-side { padding: 6px 4px; }
+  .bac-cards { gap: 6px; }
   .bac-road { grid-template-rows: repeat(6, 14px); grid-auto-columns: 14px; }
   .bac-road i { font-size: 8px; }
   .tp-me .tp-seat { flex: 1 1 100%; }

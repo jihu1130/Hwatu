@@ -4,7 +4,7 @@ const GAME_TITLES = { matgo: '맞고', gostop: '고스톱', seotda: '섯다', bl
 /** 판돈이 게임마다 뜻하는 것 */
 const STAKE_LABEL = { matgo: '점당', gostop: '점당', seotda: '기본 판돈', blackjack: '최소 베팅', baccarat: '최소 베팅', holdem: '빅 블라인드' };
 /** 인원을 고르는 게임과 고를 수 있는 인원 */
-const GAME_SIZES = { seotda: [2, 3, 4, 5], blackjack: [1, 2, 3, 4, 5], baccarat: [1, 2, 3, 4, 5], holdem: [2, 3, 4, 5, 6] };
+const GAME_SIZES = { seotda: [2, 3, 4, 5], blackjack: [1, 2, 3, 4, 5], baccarat: [1], holdem: [2, 3, 4, 5, 6] };
 const isTrump = g => ['blackjack', 'baccarat', 'holdem'].includes(g);
 
 /* ── 출석 보상 ── */
@@ -125,7 +125,7 @@ const Friend = {
     body.innerHTML = `
       <h4>새 방 만들기</h4>
       <div class="fr-row"><span class="fr-l">게임</span>
-        <div class="seg fr-games" data-f="game" role="group" aria-label="게임">${Object.entries(GAME_TITLES).map(([k, t]) =>
+        <div class="seg fr-games" data-f="game" role="group" aria-label="게임">${Object.entries(GAME_TITLES).filter(([k]) => k !== 'baccarat').map(([k, t]) =>
           `<button type="button" data-v="${k}" class="${k === this.game ? 'on' : ''}" aria-pressed="${k === this.game}">${t}</button>`).join('')}</div></div>
       <div class="fr-row"><span class="fr-l">판돈</span>
         <div class="seg" data-f="stake" role="group" aria-label="판돈">${stakes.map(s =>

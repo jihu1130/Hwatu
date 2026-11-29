@@ -10,9 +10,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** 바카라: 8벌. 플레이어 1배 · 뱅커 0.95배 · 타이 8배 · 페어 11배. 타이면 플레이어·뱅커에 건 돈은 돌려준다 */
+/** 스피드 바카라: 한 사람이 한 테이블에서 따로 한다(AI·다른 사람 없음). 8벌. 플레이어 1배 · 뱅커 0.95배 · 타이 8배 · 페어 11배. 타이면 플레이어·뱅커에 건 돈은 돌려준다 */
 public class BaccaratRoom extends TableRoom {
-    private static final long BET_MS = 20_000;
+    private static final long BET_MS = 15_000;
     private static final int DECKS = 8, HISTORY = 60;
     /** 베팅 칸: 플레이어, 뱅커, 타이, 플레이어 페어, 뱅커 페어 */
     static final List<String> SPOTS = List.of("p", "b", "t", "pp", "bp");
@@ -101,6 +101,11 @@ public class BaccaratRoom extends TableRoom {
     /* ---------- 진행 ---------- */
 
     @Override
+    protected int rest() {
+        return 3;
+    }
+
+    @Override
     protected void round() throws InterruptedException {
         over = false;
         winner = null;
@@ -115,7 +120,6 @@ public class BaccaratRoom extends TableRoom {
             Seat s = new Seat();
             s.before = p.money;
             seats.put(p, s);
-            if (p.ai) aiBet(p);
         }
         say("베팅하세요");
         broadcastState();
@@ -131,21 +135,23 @@ public class BaccaratRoom extends TableRoom {
         }
         say("카드를 엽니다");
         for (int k = 0; k < 2; k++) {
-            deal(player);
-            deal(banker);
+            deal(player, 280);
+            deal(banker, 280);
         }
+        pause(500);
         int pt = total(player), bt = total(banker);
         if (pt < 8 && bt < 8) {
             int third = -1;
             if (pt <= 5) {
                 say("플레이어가 한 장 더 받습니다");
-                deal(player);
+                deal(player, 800);
                 third = player.get(2).bac();
             }
             if (bankerDraws(bt, third)) {
                 say("뱅커가 한 장 더 받습니다");
-                deal(banker);
+                deal(banker, 800);
             }
+            pause(500);
         }
         finish();
     }
@@ -157,19 +163,11 @@ public class BaccaratRoom extends TableRoom {
         p.money -= bets.values().stream().mapToLong(x -> x).sum();
     }
 
-    private void aiBet(Player p) {
-        Map<String, Long> b = new LinkedHashMap<>();
-        b.put(Deck.RND.nextBoolean() ? "b" : "p", stake * (1 + Deck.RND.nextInt(3)));
-        if (Deck.RND.nextDouble() < ("초보".equals(p.level) ? 0.25 : 0.06)) b.put("t", stake);
-        place(p, b);
-    }
-
-    private void deal(List<TCard> to) throws InterruptedException {
+    private void deal(List<TCard> to, long ms) throws InterruptedException {
         broadcastState();
-        pause(450);
+        pause(ms);
         to.add(draw());
         broadcastState();
-        pause(650);
     }
 
     private void finish() throws InterruptedException {
@@ -192,7 +190,7 @@ public class BaccaratRoom extends TableRoom {
             settle(p, s.before, head + " · " + mine + "에 베팅",
                     w.equals("t") && s.bets.containsKey("t") ? Set.of("bactie") : Set.of());
         }
-        say(head + (pp ? " · 플레이어 페어" : "") + (bp ? " · 뱅커 페어" : "") + " · 5초 뒤 다음 판");
+        say(head + (pp ? " · 플레이어 페어" : "") + (bp ? " · 뱅커 페어" : "") + " · " + rest() + "초 뒤 다음 판");
         broadcastState();
     }
 
